@@ -2,6 +2,9 @@ package com.example.comptasx.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
+
+val Indigo = Color(0xFF3626CE)
+val IndigoLight = Color(0xFF5046E5)
 val Purple80 = Color(0xFFD0BCFF)
 val PurpleGrey80 = Color(0xFFCCC2DC)
 val Pink80 = Color(0xFFEFB8C8)
