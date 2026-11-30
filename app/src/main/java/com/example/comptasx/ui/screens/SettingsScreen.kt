@@ -17,21 +17,28 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.SettingsBrightness
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,11 +58,55 @@ fun SettingsScreen(
     themeMode: ThemeMode,
     onThemeChange: (ThemeMode) -> Unit,
     onBack: () -> Unit,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    onDeleteAccount: ((errorMessage: String?) -> Unit) -> Unit
 ) {
     val cardColors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     val cardShape = RoundedCornerShape(16.dp)
     val displayUsername = userProfile?.username?.ifBlank { "usuário" } ?: "usuário"
+    var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
+    var deletingAccount by rememberSaveable { mutableStateOf(false) }
+    var deleteError by rememberSaveable { mutableStateOf<String?>(null) }
+
+    if (showDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!deletingAccount) showDeleteDialog = false
+            },
+            title = { Text("Excluir conta") },
+            text = {
+                Text(
+                    "Esta ação apaga permanentemente sua conta, listas e tarefas. Deseja continuar?"
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !deletingAccount,
+                    onClick = {
+                        deletingAccount = true
+                        deleteError = null
+                        onDeleteAccount { errMsg ->
+                            deletingAccount = false
+                            showDeleteDialog = false
+                            deleteError = errMsg
+                        }
+                    }
+                ) {
+                    Text(
+                        if (deletingAccount) "Excluindo..." else "Excluir",
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !deletingAccount,
+                    onClick = { showDeleteDialog = false }
+                ) { Text("Cancelar") }
+            }
+        )
+    }
 
     Scaffold(
         topBar = { AppTopBar(title = "Configurações", onBack = onBack) },
@@ -76,7 +127,6 @@ fun SettingsScreen(
                         Text(displayUsername, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text("@$displayUsername", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Icon(Icons.Outlined.ChevronRight, contentDescription = "Abrir perfil")
                 }
             }
 
@@ -125,6 +175,37 @@ fun SettingsScreen(
                 Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Sair da conta", fontWeight = FontWeight.Bold)
+            }
+
+            OutlinedButton(
+                onClick = {
+                    deleteError = null
+                    showDeleteDialog = true
+                },
+                enabled = !deletingAccount,
+                shape = cardShape,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            ) {
+                Icon(
+                    Icons.Outlined.DeleteForever,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "Excluir conta",
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
+            if (deleteError != null) {
+                Text(
+                    text = deleteError.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
             }
 
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {

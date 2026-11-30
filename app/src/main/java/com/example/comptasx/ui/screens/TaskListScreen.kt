@@ -17,7 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.CalendarToday
-import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Visibility
@@ -70,6 +70,7 @@ fun TaskListScreen(
     tasks: List<Task>,
     onSelectList: (String) -> Unit,
     onCreateList: (String) -> Unit,
+    onRenameList: (listId: String, newTitle: String) -> Unit,
     onTaskClick: (String) -> Unit,
     onToggle: (Task) -> Unit,
     onAddTask: () -> Unit,
@@ -79,7 +80,10 @@ fun TaskListScreen(
     var showCompleted by rememberSaveable { mutableStateOf(true) }
     var showNewListDialog by rememberSaveable { mutableStateOf(false) }
     var newListName by rememberSaveable { mutableStateOf("") }
+    var showEditListDialog by rememberSaveable { mutableStateOf(false) }
+    var editListName by rememberSaveable { mutableStateOf("") }
 
+    val activeList = lists.firstOrNull { it.id == selectedListId }
     val filtered = tasks.filter { filter == null || it.category == filter }
     val pending = filtered.filter { !it.done }
     val completed = filtered.filter { it.done }
@@ -115,6 +119,35 @@ fun TaskListScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showNewListDialog = false; newListName = "" }) { Text("Cancelar") }
+            }
+        )
+    }
+
+    if (showEditListDialog && activeList != null) {
+        AlertDialog(
+            onDismissRequest = { showEditListDialog = false; editListName = "" },
+            title = { Text("Editar Lista") },
+            text = {
+                OutlinedTextField(
+                    value = editListName,
+                    onValueChange = { editListName = it },
+                    singleLine = true,
+                    placeholder = { Text("Nome da lista") }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (editListName.isNotBlank()) {
+                            onRenameList(activeList.id, editListName.trim())
+                            editListName = ""
+                            showEditListDialog = false
+                        }
+                    }
+                ) { Text("Salvar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditListDialog = false; editListName = "" }) { Text("Cancelar") }
             }
         )
     }
@@ -172,13 +205,31 @@ fun TaskListScreen(
 
             if (lists.isNotEmpty()) {
                 item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(lists, key = { it.id }) { item ->
-                            FilterChip(
-                                selected = item.id == selectedListId,
-                                onClick = { onSelectList(item.id) },
-                                label = { Text(item.title) }
-                            )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        LazyRow(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(lists, key = { it.id }) { item ->
+                                FilterChip(
+                                    selected = item.id == selectedListId,
+                                    onClick = { onSelectList(item.id) },
+                                    label = { Text(item.title) }
+                                )
+                            }
+                        }
+                        if (activeList != null) {
+                            IconButton(
+                                onClick = {
+                                    editListName = activeList.title
+                                    showEditListDialog = true
+                                }
+                            ) {
+                                Icon(Icons.Outlined.Edit, contentDescription = "Editar lista")
+                            }
                         }
                     }
                 }
@@ -210,10 +261,7 @@ fun TaskListScreen(
             item {
                 SectionHeader(
                     title = "Hoje",
-                    badge = "${pending.size} pendentes",
-                    actionLabel = "Filtrar",
-                    actionIcon = Icons.Outlined.FilterList,
-                    onAction = {}
+                    badge = "${pending.size} pendentes"
                 )
             }
             items(pending, key = { it.id }) { task ->
@@ -242,9 +290,9 @@ fun TaskListScreen(
 private fun SectionHeader(
     title: String,
     badge: String,
-    actionLabel: String,
-    actionIcon: ImageVector,
-    onAction: () -> Unit
+    actionLabel: String? = null,
+    actionIcon: ImageVector? = null,
+    onAction: (() -> Unit)? = null
 ) {
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -257,11 +305,13 @@ private fun SectionHeader(
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
             )
         }
-        Spacer(Modifier.weight(1f))
-        TextButton(onClick = onAction) {
-            Icon(actionIcon, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(4.dp))
-            Text(actionLabel)
+        if (actionLabel != null && actionIcon != null && onAction != null) {
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onAction) {
+                Icon(actionIcon, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(actionLabel)
+            }
         }
     }
 }

@@ -2,6 +2,7 @@ package com.example.comptasx.data
 
 import com.example.comptasx.model.UserProfile
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
@@ -107,6 +108,45 @@ class AuthRepository(
             Result.success(profile)
         } catch (e: Exception) {
             Result.failure(IllegalArgumentException("Usuário ou senha inválidos"))
+        }
+    }
+
+    suspend fun deleteAccount(uid: String): Result<Unit> {
+        val user = auth.currentUser
+            ?: return Result.failure(IllegalStateException("Sessão não encontrada"))
+        val targetUid = uid.ifBlank { user.uid }
+
+        return try {
+            val userRef = firestore.collection("users").document(targetUid)
+            val userSnap = userRef.get().await()
+            val normalizedKey = userSnap.getString("normalizedUsername")
+                ?.trim()
+                ?.lowercase()
+                ?.ifBlank { null }
+                ?: user.email?.substringBefore("@")?.trim()?.lowercase()?.ifBlank { null }
+
+            val listsSnap = userRef.collection("lists").get().await()
+            for (listDoc in listsSnap.documents) {
+                val tasksSnap = listDoc.reference.collection("tasks").get().await()
+                for (taskDoc in tasksSnap.documents) {
+                    taskDoc.reference.delete().await()
+                }
+                listDoc.reference.delete().await()
+            }
+
+            if (normalizedKey != null) {
+                firestore.collection("usernames").document(normalizedKey).delete().await()
+            }
+            userRef.delete().await()
+            user.delete().await()
+            Result.success(Unit)
+        } catch (e: FirebaseAuthRecentLoginRequiredException) {
+            auth.signOut()
+            Result.failure(
+                IllegalStateException("Faça login novamente antes de excluir a conta")
+            )
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 

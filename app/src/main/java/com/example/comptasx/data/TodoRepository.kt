@@ -53,6 +53,19 @@ class TodoRepository(
         }
     }
 
+    suspend fun renameList(uid: String, listId: String, newTitle: String): Result<Unit> {
+        val clean = newTitle.trim()
+        if (clean.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Informe o nome da lista"))
+        }
+        return try {
+            listsCollection(uid).document(listId).update("title", clean).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     fun observeTasks(uid: String, listId: String): Flow<List<Task>> = callbackFlow {
         val reg = tasksCollection(uid, listId)
             .orderBy("createdAt", Query.Direction.DESCENDING)

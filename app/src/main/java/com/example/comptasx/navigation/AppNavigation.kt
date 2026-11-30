@@ -107,6 +107,13 @@ fun AppNavigation(
                         }
                     }
                 },
+                onRenameList = { listId, newTitle ->
+                    if (uid.isNotBlank() && listId.isNotBlank()) {
+                        scope.launch {
+                            todoRepository.renameList(uid, listId, newTitle)
+                        }
+                    }
+                },
                 onTaskClick = { taskId -> nav.navigate("detail/$taskId") },
                 onToggle = { task ->
                     if (uid.isNotBlank() && selectedListId.isNotBlank()) {
@@ -184,6 +191,17 @@ fun AppNavigation(
                     currentUser = null
                     selectedListId = ""
                     nav.navigate("login") { popUpTo("tasks") { inclusive = true } }
+                },
+                onDeleteAccount = { onResult ->
+                    scope.launch {
+                        val res = authRepository.deleteAccount(uid)
+                        res.onSuccess {
+                            currentUser = null
+                            selectedListId = ""
+                            nav.navigate("login") { popUpTo("tasks") { inclusive = true } }
+                        }
+                        onResult(res.exceptionOrNull()?.message)
+                    }
                 }
             )
         }
