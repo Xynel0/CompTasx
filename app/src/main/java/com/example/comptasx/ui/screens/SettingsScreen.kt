@@ -14,22 +14,28 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.SettingsBrightness
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,6 +43,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,6 +53,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.comptasx.model.UserProfile
 import com.example.comptasx.ui.components.AppTopBar
@@ -59,41 +69,98 @@ fun SettingsScreen(
     onThemeChange: (ThemeMode) -> Unit,
     onBack: () -> Unit,
     onLogout: () -> Unit,
-    onDeleteAccount: ((errorMessage: String?) -> Unit) -> Unit
+    onDeleteAccount: (password: String, onResult: (errorMessage: String?) -> Unit) -> Unit = { _, _ -> }
 ) {
     val cardColors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     val cardShape = RoundedCornerShape(16.dp)
     val displayUsername = userProfile?.username?.ifBlank { "usuário" } ?: "usuário"
+
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
-    var deletingAccount by rememberSaveable { mutableStateOf(false) }
-    var deleteError by rememberSaveable { mutableStateOf<String?>(null) }
+    var password by rememberSaveable { mutableStateOf("") }
+    var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
 
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = {
-                if (!deletingAccount) showDeleteDialog = false
+                if (!deleting) {
+                    showDeleteDialog = false
+                    password = ""
+                    passwordVisible = false
+                    errorMessage = null
+                }
             },
-            title = { Text("Excluir conta") },
+            title = { Text("Confirmar exclusão da conta") },
             text = {
-                Text(
-                    "Esta ação apaga permanentemente sua conta, listas e tarefas. Deseja continuar?"
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Digite sua senha para excluir permanentemente sua conta e todos os seus dados.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = {
+                            password = it
+                            errorMessage = null
+                        },
+                        enabled = !deleting,
+                        singleLine = true,
+                        label = { Text("Senha") },
+                        placeholder = { Text("Digite sua senha") },
+                        visualTransformation = if (passwordVisible) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        trailingIcon = {
+                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                Icon(
+                                    imageVector = if (passwordVisible) {
+                                        Icons.Outlined.VisibilityOff
+                                    } else {
+                                        Icons.Outlined.Visibility
+                                    },
+                                    contentDescription = if (passwordVisible) {
+                                        "Ocultar senha"
+                                    } else {
+                                        "Mostrar senha"
+                                    }
+                                )
+                            }
+                        },
+                        isError = errorMessage != null,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (errorMessage != null) {
+                        Text(
+                            text = errorMessage!!,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
             },
             confirmButton = {
                 TextButton(
-                    enabled = !deletingAccount,
+                    enabled = !deleting && password.isNotBlank(),
                     onClick = {
-                        deletingAccount = true
-                        deleteError = null
-                        onDeleteAccount { errMsg ->
-                            deletingAccount = false
-                            showDeleteDialog = false
-                            deleteError = errMsg
+                        deleting = true
+                        errorMessage = null
+                        onDeleteAccount(password) { err ->
+                            deleting = false
+                            if (err == null) {
+                                showDeleteDialog = false
+                                password = ""
+                            } else {
+                                errorMessage = err
+                            }
                         }
                     }
                 ) {
                     Text(
-                        if (deletingAccount) "Excluindo..." else "Excluir",
+                        text = if (deleting) "Excluindo..." else "Excluir",
                         color = MaterialTheme.colorScheme.error,
                         fontWeight = FontWeight.Bold
                     )
@@ -101,9 +168,16 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(
-                    enabled = !deletingAccount,
-                    onClick = { showDeleteDialog = false }
-                ) { Text("Cancelar") }
+                    enabled = !deleting,
+                    onClick = {
+                        showDeleteDialog = false
+                        password = ""
+                        passwordVisible = false
+                        errorMessage = null
+                    }
+                ) {
+                    Text("Cancelar")
+                }
             }
         )
     }
@@ -127,6 +201,7 @@ fun SettingsScreen(
                         Text(displayUsername, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text("@$displayUsername", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    Icon(Icons.Outlined.ChevronRight, contentDescription = "Abrir perfil")
                 }
             }
 
@@ -179,10 +254,11 @@ fun SettingsScreen(
 
             OutlinedButton(
                 onClick = {
-                    deleteError = null
+                    errorMessage = null
+                    password = ""
+                    passwordVisible = false
                     showDeleteDialog = true
                 },
-                enabled = !deletingAccount,
                 shape = cardShape,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
             ) {
@@ -195,16 +271,8 @@ fun SettingsScreen(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     "Excluir conta",
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-
-            if (deleteError != null) {
-                Text(
-                    text = deleteError.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
+                    color = MaterialTheme.colorScheme.error,
+                    fontWeight = FontWeight.Bold
                 )
             }
 

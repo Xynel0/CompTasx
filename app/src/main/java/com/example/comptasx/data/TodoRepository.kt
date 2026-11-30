@@ -1,5 +1,6 @@
 package com.example.comptasx.data
 
+import com.example.comptasx.model.CustomCategory
 import com.example.comptasx.model.Task
 import com.example.comptasx.model.TaskList
 import com.google.firebase.firestore.FirebaseFirestore
@@ -21,12 +22,15 @@ class TodoRepository(
     private fun tasksCollection(uid: String, listId: String) =
         listsCollection(uid).document(listId).collection("tasks")
 
+    private fun categoriesCollection(uid: String) =
+        firestore.collection("users").document(uid).collection("categories")
+
     fun observeLists(uid: String): Flow<List<TaskList>> = callbackFlow {
         val reg = listsCollection(uid)
             .orderBy("createdAt", Query.Direction.ASCENDING)
             .addSnapshotListener { snap, err ->
                 if (err != null) {
-                    close(err)
+                    trySend(emptyList())
                     return@addSnapshotListener
                 }
                 val items = snap?.documents?.mapNotNull { doc ->
@@ -54,6 +58,11 @@ class TodoRepository(
     }
 
     suspend fun renameList(uid: String, listId: String, newTitle: String): Result<Unit> {
+        val currentTitle = listsCollection(uid).document(listId).get().await()
+            .getString("title")?.trim().orEmpty()
+        if (currentTitle.equals("Geral", ignoreCase = true)) {
+            return Result.failure(IllegalArgumentException("A lista Geral não pode ser editada"))
+        }
         val clean = newTitle.trim()
         if (clean.isEmpty()) {
             return Result.failure(IllegalArgumentException("Informe o nome da lista"))
@@ -80,16 +89,90 @@ class TodoRepository(
         }
     }
 
+    fun observeCategories(uid: String): Flow<List<CustomCategory>> = callbackFlow {
+        val reg = categoriesCollection(uid)
+            .orderBy("createdAt", Query.Direction.ASCENDING)
+            .addSnapshotListener { snap, err ->
+                if (err != null) {
+                    trySend(emptyList())
+                    return@addSnapshotListener
+                }
+                val items = snap?.documents?.mapNotNull { doc ->
+                    doc.toObject(CustomCategory::class.java)?.copy(id = doc.id)
+                }.orEmpty()
+                trySend(items)
+            }
+        awaitClose { reg.remove() }
+    }
+
+    suspend fun createCategory(uid: String, name: String): Result<CustomCategory> {
+        val clean = name.trim()
+        if (clean.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Informe o nome da categoria"))
+        }
+        val reserved = setOf("trabalho", "estudos", "pessoal", "saúde", "saude")
+        if (clean.lowercase() in reserved) {
+            return Result.failure(IllegalArgumentException("Essa categoria padrão já existe"))
+        }
+        return try {
+            val now = System.currentTimeMillis()
+            val ref = categoriesCollection(uid).document()
+            val category = CustomCategory(id = ref.id, name = clean, createdAt = now)
+            ref.set(category).await()
+            Result.success(category)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteCategory(uid: String, categoryId: String): Result<Unit> {
+        if (categoryId.isBlank()) {
+            return Result.failure(IllegalArgumentException("Categoria inválida"))
+        }
+        return try {
+            categoriesCollection(uid).document(categoryId).delete().await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     fun observeTasks(uid: String, listId: String): Flow<List<Task>> = callbackFlow {
         val reg = tasksCollection(uid, listId)
             .orderBy("createdAt", Query.Direction.DESCENDING)
             .addSnapshotListener { snap, err ->
                 if (err != null) {
-                    close(err)
+                    trySend(emptyList())
                     return@addSnapshotListener
                 }
                 val items = snap?.documents?.mapNotNull { doc ->
-                    doc.toObject(Task::class.java)?.copy(id = doc.id, listId = listId)
+                    try {
+                        val rawId = doc.get("id")?.toString()?.ifBlank { doc.id } ?: doc.id
+                        val data = doc.data.orEmpty().toMutableMap().apply {
+                            put("id", rawId)
+                            put("listId", listId)
+                        }
+                        val tempRef = tasksCollection(uid, listId).document(doc.id)
+                        doc.reference.firestore.batch()
+                        Task(
+                            id = rawId,
+                            listId = listId,
+                            title = data["title"] as? String ?: "",
+                            description = data["description"] as? String ?: "",
+                            categoryName = data["categoryName"] as? String ?: com.example.comptasx.model.TaskCategory.TRABALHO.name,
+                            customCategoryId = data["customCategoryId"] as? String,
+                            customCategoryName = data["customCategoryName"] as? String,
+                            dueLabel = data["dueLabel"] as? String ?: "Hoje",
+                            done = data["done"] as? Boolean ?: false,
+                            doneAt = data["doneAt"] as? String,
+                            urgent = data["urgent"] as? Boolean ?: false,
+                            reminderLabel = data["reminderLabel"] as? String,
+                            createdAt = (data["createdAt"] as? Number)?.toLong() ?: 0L,
+                            updatedAt = (data["updatedAt"] as? Number)?.toLong() ?: 0L
+                        )
+                    } catch (_: Exception) {
+                        null
+                    }
                 }.orEmpty()
                 trySend(items)
             }

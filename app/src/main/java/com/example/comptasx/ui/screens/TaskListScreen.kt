@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.Search
@@ -50,6 +51,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.comptasx.model.CustomCategory
 import com.example.comptasx.model.Task
 import com.example.comptasx.model.TaskCategory
 import com.example.comptasx.model.TaskList
@@ -61,6 +63,19 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private sealed interface CategoryFilter {
+    data object All : CategoryFilter
+    data class BuiltIn(val category: TaskCategory) : CategoryFilter
+    data class Custom(val id: String, val name: String) : CategoryFilter
+}
+
+private fun Task.matchesFilter(filter: CategoryFilter): Boolean = when (filter) {
+    CategoryFilter.All -> true
+    is CategoryFilter.BuiltIn -> customCategoryId.isNullOrBlank() && category == filter.category
+    is CategoryFilter.Custom -> customCategoryId == filter.id ||
+        (customCategoryId.isNullOrBlank() && customCategoryName.orEmpty().equals(filter.name, ignoreCase = true))
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TaskListScreen(
@@ -68,26 +83,31 @@ fun TaskListScreen(
     lists: List<TaskList>,
     selectedListId: String,
     tasks: List<Task>,
+    customCategories: List<CustomCategory> = emptyList(),
     onSelectList: (String) -> Unit,
     onCreateList: (String) -> Unit,
     onRenameList: (listId: String, newTitle: String) -> Unit,
     onDeleteList: (listId: String) -> Unit,
+    onCreateCategory: (String) -> Unit = {},
+    onDeleteCategory: (String) -> Unit = {},
     onTaskClick: (String) -> Unit,
     onToggle: (Task) -> Unit,
     onAddTask: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    var filter by rememberSaveable { mutableStateOf<TaskCategory?>(null) }
+    var filter by remember { mutableStateOf<CategoryFilter>(CategoryFilter.All) }
     var showCompleted by rememberSaveable { mutableStateOf(true) }
     var showNewListDialog by rememberSaveable { mutableStateOf(false) }
     var newListName by rememberSaveable { mutableStateOf("") }
     var showEditListDialog by rememberSaveable { mutableStateOf(false) }
     var editListName by rememberSaveable { mutableStateOf("") }
     var confirmDeleteList by rememberSaveable { mutableStateOf(false) }
+    var showNewCategoryDialog by rememberSaveable { mutableStateOf(false) }
+    var newCategoryName by rememberSaveable { mutableStateOf("") }
 
     val activeList = lists.firstOrNull { it.id == selectedListId }
     val isDefaultGeneralList = activeList?.title?.trim()?.equals("Geral", ignoreCase = true) == true
-    val filtered = tasks.filter { filter == null || it.category == filter }
+    val filtered = tasks.filter { it.matchesFilter(filter) }
     val pending = filtered.filter { !it.done }
     val completed = filtered.filter { it.done }
     val today = remember {
@@ -141,7 +161,8 @@ fun TaskListScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         OutlinedTextField(
                             value = editListName,
-                            onValueChange = { editListName = it },
+                            onValueChange = { if (!isDefaultGeneralList) editListName = it },
+                            enabled = !isDefaultGeneralList,
                             singleLine = true,
                             placeholder = { Text("Nome da lista") }
                         )
@@ -199,6 +220,35 @@ fun TaskListScreen(
                         }
                     }
                 ) { Text(if (confirmDeleteList) "Voltar" else "Cancelar") }
+            }
+        )
+    }
+
+    if (showNewCategoryDialog) {
+        AlertDialog(
+            onDismissRequest = { showNewCategoryDialog = false; newCategoryName = "" },
+            title = { Text("Nova Categoria") },
+            text = {
+                OutlinedTextField(
+                    value = newCategoryName,
+                    onValueChange = { newCategoryName = it },
+                    singleLine = true,
+                    placeholder = { Text("Ex: Projetos") }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (newCategoryName.isNotBlank()) {
+                            onCreateCategory(newCategoryName.trim())
+                            newCategoryName = ""
+                            showNewCategoryDialog = false
+                        }
+                    }
+                ) { Text("Criar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNewCategoryDialog = false; newCategoryName = "" }) { Text("Cancelar") }
             }
         )
     }
@@ -272,7 +322,7 @@ fun TaskListScreen(
                                 )
                             }
                         }
-                        if (activeList != null) {
+                        if (activeList != null && !isDefaultGeneralList) {
                             IconButton(
                                 onClick = {
                                     editListName = activeList.title
@@ -291,20 +341,53 @@ fun TaskListScreen(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
                         FilterChip(
-                            selected = filter == null,
-                            onClick = { filter = null },
+                            selected = filter == CategoryFilter.All,
+                            onClick = { filter = CategoryFilter.All },
                             label = { Text("Todas ${tasks.size}") }
                         )
                     }
                     items(TaskCategory.entries) { cat ->
+                        val catFilter = CategoryFilter.BuiltIn(cat)
+                        val count = tasks.count { it.matchesFilter(catFilter) }
                         FilterChip(
-                            selected = filter == cat,
-                            onClick = { filter = if (filter == cat) null else cat },
-                            label = { Text("${cat.label} ${tasks.count { it.category == cat }}") },
+                            selected = filter == catFilter,
+                            onClick = { filter = if (filter == catFilter) CategoryFilter.All else catFilter },
+                            label = { Text("${cat.label} $count") },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = cat.container,
                                 selectedLabelColor = cat.content
                             )
+                        )
+                    }
+                    items(customCategories, key = { it.id }) { custom ->
+                        val catFilter = CategoryFilter.Custom(custom.id, custom.name)
+                        val count = tasks.count { it.matchesFilter(catFilter) }
+                        FilterChip(
+                            selected = filter == catFilter,
+                            onClick = { filter = if (filter == catFilter) CategoryFilter.All else catFilter },
+                            label = { Text("${custom.name} $count") },
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = {
+                                        if (filter == catFilter) filter = CategoryFilter.All
+                                        onDeleteCategory(custom.id)
+                                    },
+                                    modifier = Modifier.size(18.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.Close,
+                                        contentDescription = "Excluir categoria ${custom.name}",
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = false,
+                            onClick = { showNewCategoryDialog = true },
+                            label = { Text("+ Nova categoria") }
                         )
                     }
                 }

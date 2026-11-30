@@ -16,6 +16,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.comptasx.data.AuthRepository
 import com.example.comptasx.data.TodoRepository
+import com.example.comptasx.model.CustomCategory
 import com.example.comptasx.model.Task
 import com.example.comptasx.model.TaskList
 import com.example.comptasx.model.UserProfile
@@ -56,6 +57,10 @@ fun AppNavigation(
     val uid = currentUser?.uid.orEmpty()
     val lists by remember(uid) {
         if (uid.isBlank()) emptyFlow<List<TaskList>>() else todoRepository.observeLists(uid)
+    }.collectAsState(initial = emptyList())
+
+    val customCategories by remember(uid) {
+        if (uid.isBlank()) emptyFlow<List<CustomCategory>>() else todoRepository.observeCategories(uid)
     }.collectAsState(initial = emptyList())
 
     LaunchedEffect(lists, selectedListId) {
@@ -99,6 +104,7 @@ fun AppNavigation(
                 lists = lists,
                 selectedListId = selectedListId,
                 tasks = tasks,
+                customCategories = customCategories,
                 onSelectList = { selectedListId = it },
                 onCreateList = { title ->
                     if (uid.isNotBlank()) {
@@ -123,6 +129,20 @@ fun AppNavigation(
                                 selectedListId = lists.firstOrNull { it.id != listId }?.id.orEmpty()
                             }
                             todoRepository.deleteList(uid, listId)
+                        }
+                    }
+                },
+                onCreateCategory = { name ->
+                    if (uid.isNotBlank()) {
+                        scope.launch {
+                            todoRepository.createCategory(uid, name)
+                        }
+                    }
+                },
+                onDeleteCategory = { categoryId ->
+                    if (uid.isNotBlank() && categoryId.isNotBlank()) {
+                        scope.launch {
+                            todoRepository.deleteCategory(uid, categoryId)
                         }
                     }
                 },
@@ -204,9 +224,9 @@ fun AppNavigation(
                     selectedListId = ""
                     nav.navigate("login") { popUpTo("tasks") { inclusive = true } }
                 },
-                onDeleteAccount = { onResult ->
+                onDeleteAccount = { password, onResult ->
                     scope.launch {
-                        val res = authRepository.deleteAccount(uid)
+                        val res = authRepository.deleteAccount(uid, password)
                         res.onSuccess {
                             currentUser = null
                             selectedListId = ""

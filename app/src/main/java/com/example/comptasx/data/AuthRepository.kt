@@ -1,6 +1,7 @@
 package com.example.comptasx.data
 
 import com.example.comptasx.model.UserProfile
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
@@ -111,9 +112,13 @@ class AuthRepository(
         }
     }
 
-    suspend fun deleteAccount(uid: String): Result<Unit> {
+    suspend fun deleteAccount(uid: String, password: String): Result<Unit> {
         val user = auth.currentUser
             ?: return Result.failure(IllegalStateException("Sessão não encontrada"))
+        if (password.isBlank()) {
+            return Result.failure(IllegalArgumentException("Informe sua senha para confirmar"))
+        }
+
         val targetUid = uid.ifBlank { user.uid }
 
         return try {
@@ -125,6 +130,13 @@ class AuthRepository(
                 ?.ifBlank { null }
                 ?: user.email?.substringBefore("@")?.trim()?.lowercase()?.ifBlank { null }
 
+            val email = user.email
+                ?: normalizedKey?.let(::syntheticEmail)
+                ?: return Result.failure(IllegalStateException("Não foi possível identificar a conta"))
+
+            val credential = EmailAuthProvider.getCredential(email, password)
+            user.reauthenticate(credential).await()
+
             val listsSnap = userRef.collection("lists").get().await()
             for (listDoc in listsSnap.documents) {
                 val tasksSnap = listDoc.reference.collection("tasks").get().await()
@@ -134,16 +146,29 @@ class AuthRepository(
                 listDoc.reference.delete().await()
             }
 
+            try {
+                val catsSnap = userRef.collection("categories").get().await()
+                for (catDoc in catsSnap.documents) {
+                    catDoc.reference.delete().await()
+                }
+            } catch (_: Exception) {
+            }
+
             if (normalizedKey != null) {
-                firestore.collection("usernames").document(normalizedKey).delete().await()
+                try {
+                    firestore.collection("usernames").document(normalizedKey).delete().await()
+                } catch (_: Exception) {
+                }
             }
             userRef.delete().await()
             user.delete().await()
-            Result.success(Unit)
-        } catch (e: FirebaseAuthRecentLoginRequiredException) {
             auth.signOut()
+            Result.success(Unit)
+        } catch (e: com.google.firebase.auth.FirebaseAuthInvalidCredentialsException) {
+            Result.failure(IllegalArgumentException("Senha incorreta"))
+        } catch (e: FirebaseAuthRecentLoginRequiredException) {
             Result.failure(
-                IllegalStateException("Faça login novamente antes de excluir a conta")
+                IllegalStateException("Confirme sua senha novamente para excluir a conta")
             )
         } catch (e: Exception) {
             Result.failure(e)

@@ -9,6 +9,12 @@ enum class TaskCategory(val label: String, val container: Color, val content: Co
     SAUDE("Saúde", Color(0xFFFFDAD6), Color(0xFF93000A))
 }
 
+data class CustomCategory(
+    val id: String = "",
+    val name: String = "",
+    val createdAt: Long = 0L
+)
+
 data class UserProfile(
     val uid: String = "",
     val username: String = "",
@@ -31,6 +37,8 @@ data class Task(
     val title: String = "",
     val description: String = "",
     val categoryName: String = TaskCategory.TRABALHO.name,
+    val customCategoryId: String? = null,
+    val customCategoryName: String? = null,
     val dueLabel: String = "Hoje",
     val done: Boolean = false,
     val doneAt: String? = null,

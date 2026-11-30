@@ -23,7 +23,6 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -149,7 +148,7 @@ fun TaskDetailScreen(
                     CategoryChip(task.category)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         InfoTile(Icons.Outlined.CalendarToday, "PRAZO FINAL", task.dueLabel, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                        InfoTile(Icons.Outlined.NotificationsActive, "LEMBRETE", task.reminderLabel ?: "Sem lembrete", MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
+
                     }
                 }
             }

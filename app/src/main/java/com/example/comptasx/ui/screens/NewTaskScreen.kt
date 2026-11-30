@@ -23,7 +23,6 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.AlertDialog
@@ -41,7 +40,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -88,7 +86,6 @@ fun NewTaskScreen(
         mutableStateOf(initialTask?.category ?: TaskCategory.TRABALHO)
     }
     var description by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.description ?: "") }
-    var reminder by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.reminderLabel != null) }
     var dateMillis by rememberSaveable(initialTask?.id) { mutableStateOf<Long?>(null) }
     var hour by rememberSaveable(initialTask?.id) { mutableStateOf<Int?>(null) }
     var minute by rememberSaveable(initialTask?.id) { mutableStateOf(0) }
@@ -164,7 +161,7 @@ fun NewTaskScreen(
                                     description = description.trim(),
                                     categoryName = category.name,
                                     dueLabel = due,
-                                    reminderLabel = if (reminder) "30 min antes" else null
+                                    reminderLabel = null
                                 )
                                 onSave(targetId, payload)
                             }
@@ -267,21 +264,6 @@ fun NewTaskScreen(
                 minLines = 4
             )
 
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Lembrete Inteligente", fontWeight = FontWeight.Bold)
-                        Text("Lembrar 30 minutos antes", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(checked = reminder, onCheckedChange = { reminder = it })
-                }
-            }
             Spacer(Modifier.height(8.dp))
         }
     }
