@@ -66,6 +66,20 @@ class TodoRepository(
         }
     }
 
+    suspend fun deleteList(uid: String, listId: String): Result<Unit> {
+        return try {
+            val listRef = listsCollection(uid).document(listId)
+            val tasksSnap = listRef.collection("tasks").get().await()
+            for (taskDoc in tasksSnap.documents) {
+                taskDoc.reference.delete().await()
+            }
+            listRef.delete().await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     fun observeTasks(uid: String, listId: String): Flow<List<Task>> = callbackFlow {
         val reg = tasksCollection(uid, listId)
             .orderBy("createdAt", Query.Direction.DESCENDING)

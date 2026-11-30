@@ -71,6 +71,7 @@ fun TaskListScreen(
     onSelectList: (String) -> Unit,
     onCreateList: (String) -> Unit,
     onRenameList: (listId: String, newTitle: String) -> Unit,
+    onDeleteList: (listId: String) -> Unit,
     onTaskClick: (String) -> Unit,
     onToggle: (Task) -> Unit,
     onAddTask: () -> Unit,
@@ -82,8 +83,10 @@ fun TaskListScreen(
     var newListName by rememberSaveable { mutableStateOf("") }
     var showEditListDialog by rememberSaveable { mutableStateOf(false) }
     var editListName by rememberSaveable { mutableStateOf("") }
+    var confirmDeleteList by rememberSaveable { mutableStateOf(false) }
 
     val activeList = lists.firstOrNull { it.id == selectedListId }
+    val isDefaultGeneralList = activeList?.title?.trim()?.equals("Geral", ignoreCase = true) == true
     val filtered = tasks.filter { filter == null || it.category == filter }
     val pending = filtered.filter { !it.done }
     val completed = filtered.filter { it.done }
@@ -125,29 +128,77 @@ fun TaskListScreen(
 
     if (showEditListDialog && activeList != null) {
         AlertDialog(
-            onDismissRequest = { showEditListDialog = false; editListName = "" },
-            title = { Text("Editar Lista") },
+            onDismissRequest = {
+                showEditListDialog = false
+                editListName = ""
+                confirmDeleteList = false
+            },
+            title = { Text(if (confirmDeleteList) "Excluir lista" else "Editar Lista") },
             text = {
-                OutlinedTextField(
-                    value = editListName,
-                    onValueChange = { editListName = it },
-                    singleLine = true,
-                    placeholder = { Text("Nome da lista") }
-                )
+                if (confirmDeleteList) {
+                    Text("Excluir \"${activeList.title}\" e todas as tarefas dela?")
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedTextField(
+                            value = editListName,
+                            onValueChange = { editListName = it },
+                            singleLine = true,
+                            placeholder = { Text("Nome da lista") }
+                        )
+                        if (!isDefaultGeneralList) {
+                            TextButton(
+                                onClick = { confirmDeleteList = true }
+                            ) {
+                                Text(
+                                    "Excluir lista",
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
             },
             confirmButton = {
+                if (confirmDeleteList) {
+                    TextButton(
+                        onClick = {
+                            onDeleteList(activeList.id)
+                            editListName = ""
+                            confirmDeleteList = false
+                            showEditListDialog = false
+                        }
+                    ) {
+                        Text(
+                            "Excluir",
+                            color = MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                } else {
+                    TextButton(
+                        onClick = {
+                            if (editListName.isNotBlank()) {
+                                onRenameList(activeList.id, editListName.trim())
+                                editListName = ""
+                                confirmDeleteList = false
+                                showEditListDialog = false
+                            }
+                        }
+                    ) { Text("Salvar") }
+                }
+            },
+            dismissButton = {
                 TextButton(
                     onClick = {
-                        if (editListName.isNotBlank()) {
-                            onRenameList(activeList.id, editListName.trim())
+                        if (confirmDeleteList) {
+                            confirmDeleteList = false
+                        } else {
                             editListName = ""
                             showEditListDialog = false
                         }
                     }
-                ) { Text("Salvar") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showEditListDialog = false; editListName = "" }) { Text("Cancelar") }
+                ) { Text(if (confirmDeleteList) "Voltar" else "Cancelar") }
             }
         )
     }
@@ -225,6 +276,7 @@ fun TaskListScreen(
                             IconButton(
                                 onClick = {
                                     editListName = activeList.title
+                                    confirmDeleteList = false
                                     showEditListDialog = true
                                 }
                             ) {

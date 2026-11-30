@@ -59,7 +59,9 @@ fun AppNavigation(
     }.collectAsState(initial = emptyList())
 
     LaunchedEffect(lists, selectedListId) {
-        if (lists.isNotEmpty() && lists.none { it.id == selectedListId }) {
+        if (lists.isEmpty()) {
+            selectedListId = ""
+        } else if (lists.none { it.id == selectedListId }) {
             selectedListId = lists.first().id
         }
     }
@@ -111,6 +113,16 @@ fun AppNavigation(
                     if (uid.isNotBlank() && listId.isNotBlank()) {
                         scope.launch {
                             todoRepository.renameList(uid, listId, newTitle)
+                        }
+                    }
+                },
+                onDeleteList = { listId ->
+                    if (uid.isNotBlank() && listId.isNotBlank()) {
+                        scope.launch {
+                            if (selectedListId == listId) {
+                                selectedListId = lists.firstOrNull { it.id != listId }?.id.orEmpty()
+                            }
+                            todoRepository.deleteList(uid, listId)
                         }
                     }
                 },
