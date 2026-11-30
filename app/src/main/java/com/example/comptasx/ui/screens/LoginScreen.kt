@@ -19,28 +19,41 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Mail
-import androidx.compose.material3.*
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.comptasx.data.AuthRepository
+import com.example.comptasx.model.UserProfile
 import com.example.comptasx.ui.components.AppTextField
 import com.example.comptasx.ui.components.GradientButton
+import kotlinx.coroutines.launch
 
 @Composable
 fun LoginScreen(
-    onLogin: () -> Unit,
+    authRepository: AuthRepository,
+    onLoginSuccess: (UserProfile) -> Unit,
     onCreateAccount: () -> Unit
 ) {
-    var email by rememberSaveable { mutableStateOf("") }
+    var username by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
+    var errorText by rememberSaveable { mutableStateOf<String?>(null) }
+    var loading by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     Column(
         modifier = Modifier
@@ -61,7 +74,7 @@ fun LoginScreen(
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "Acesse sua conta para continuar",
+            "Entre com seu usuário e senha",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -75,36 +88,48 @@ fun LoginScreen(
         ) {
             Column(Modifier.padding(24.dp)) {
                 AppTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    label = "E-mail",
-                    placeholder = "seu.email@exemplo.com",
-                    leadingIcon = Icons.Outlined.Mail,
-                    keyboardType = KeyboardType.Email
+                    value = username,
+                    onValueChange = {
+                        username = it
+                        errorText = null
+                    },
+                    label = "Nome de usuário",
+                    placeholder = "Ex: maria.silva",
+                    leadingIcon = Icons.Outlined.Person
                 )
                 Spacer(Modifier.height(16.dp))
                 AppTextField(
                     value = password,
-                    onValueChange = { password = it },
+                    onValueChange = {
+                        password = it
+                        errorText = null
+                    },
                     label = "Senha",
                     placeholder = "Digite sua senha",
                     leadingIcon = Icons.Outlined.Lock,
-                    isPassword = true
+                    isPassword = true,
+                    errorText = errorText
                 )
-                TextButton(
-                    onClick = { /* TODO: recuperar senha */ },
-                    modifier = Modifier.align(Alignment.End)
-                ) { Text("Esqueceu a senha?", fontWeight = FontWeight.SemiBold) }
-
-                Spacer(Modifier.height(8.dp))
-                GradientButton( /* TODO: Checar se o login existe */
-                    text = "Entrar",
-                    onClick = onLogin,
-                    icon = Icons.AutoMirrored.Filled.ArrowForward
+                Spacer(Modifier.height(20.dp))
+                GradientButton(
+                    text = if (loading) "Entrando..." else "Entrar",
+                    enabled = !loading && username.isNotBlank() && password.isNotBlank(),
+                    icon = Icons.AutoMirrored.Filled.ArrowForward,
+                    onClick = {
+                        loading = true
+                        errorText = null
+                        scope.launch {
+                            val result = authRepository.loginWithUsernameAndPassword(username, password)
+                            loading = false
+                            result.onSuccess(onLoginSuccess)
+                                .onFailure { errorText = it.message ?: "Falha ao entrar" }
+                        }
+                    }
                 )
                 Spacer(Modifier.height(12.dp))
                 Button(
                     onClick = onCreateAccount,
+                    enabled = !loading,
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -125,7 +150,7 @@ fun LoginScreen(
             )
             Spacer(Modifier.width(6.dp))
             Text(
-                "Criptografia de ponta a ponta e sincronização segura",
+                "Autenticação e sincronização com Firebase3",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

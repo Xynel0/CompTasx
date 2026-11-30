@@ -1,0 +1,116 @@
+package com.example.comptasx.data
+
+import com.example.comptasx.model.UserProfile
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.tasks.await
+
+class AuthRepository(
+    private val auth: FirebaseAuth,
+    private val firestore: FirebaseFirestore
+) {
+    private fun syntheticEmail(normalizedUsername: String): String =
+        "$normalizedUsername@comptasx.local"
+
+    suspend fun getActiveProfile(): UserProfile? {
+        val user = auth.currentUser ?: return null
+        val snap = firestore.collection("users").document(user.uid).get().await()
+        return snap.toObject(UserProfile::class.java)?.copy(uid = user.uid)
+    }
+
+    suspend fun signUpWithUsernameAndPassword(
+        rawUsername: String,
+        password: String
+    ): Result<UserProfile> {
+        val clean = rawUsername.trim()
+        val key = clean.lowercase()
+        if (key.length < 3 || !key.matches(Regex("^[a-z0-9._-]+$"))) {
+            return Result.failure(
+                IllegalArgumentException("Use ao menos 3 caracteres (letras, números, ., _ ou -)")
+            )
+        }
+        if (password.length < 6) {
+            return Result.failure(
+                IllegalArgumentException("A senha deve ter ao menos 6 caracteres")
+            )
+        }
+
+        return try {
+            val authResult = auth.createUserWithEmailAndPassword(syntheticEmail(key), password).await()
+            val user = authResult.user
+                ?: return Result.failure(IllegalStateException("Falha ao criar sessão"))
+
+            val now = System.currentTimeMillis()
+            val usernameRef = firestore.collection("usernames").document(key)
+            val userRef = firestore.collection("users").document(user.uid)
+            val defaultListRef = userRef.collection("lists").document()
+            val profile = UserProfile(
+                uid = user.uid,
+                username = clean,
+                normalizedUsername = key,
+                createdAt = now
+            )
+
+            try {
+                firestore.runTransaction { tx ->
+                    val currentUsername = tx.get(usernameRef)
+                    if (currentUsername.exists()) {
+                        throw IllegalStateException("Nome de usuário já está em uso")
+                    }
+                    tx.set(usernameRef, mapOf("uid" to user.uid, "username" to clean))
+                    tx.set(userRef, profile)
+                    tx.set(
+                        defaultListRef,
+                        mapOf(
+                            "id" to defaultListRef.id,
+                            "title" to "Geral",
+                            "createdAt" to now
+                        )
+                    )
+                }.await()
+            } catch (txError: Exception) {
+                user.delete().await()
+                throw txError
+            }
+
+            Result.success(profile)
+        } catch (e: FirebaseAuthUserCollisionException) {
+            Result.failure(IllegalStateException("Nome de usuário já está em uso"))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun loginWithUsernameAndPassword(
+        rawUsername: String,
+        password: String
+    ): Result<UserProfile> {
+        val clean = rawUsername.trim()
+        val key = clean.lowercase()
+        if (key.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Informe o nome de usuário"))
+        }
+        if (password.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Informe a senha"))
+        }
+
+        return try {
+            val authResult = auth.signInWithEmailAndPassword(syntheticEmail(key), password).await()
+            val user = authResult.user
+                ?: return Result.failure(IllegalStateException("Falha na autenticação"))
+
+            val userSnap = firestore.collection("users").document(user.uid).get().await()
+            val profile = userSnap.toObject(UserProfile::class.java)?.copy(uid = user.uid)
+                ?: UserProfile(uid = user.uid, username = clean, normalizedUsername = key)
+
+            Result.success(profile)
+        } catch (e: Exception) {
+            Result.failure(IllegalArgumentException("Usuário ou senha inválidos"))
+        }
+    }
+
+    fun logout() {
+        auth.signOut()
+    }
+}

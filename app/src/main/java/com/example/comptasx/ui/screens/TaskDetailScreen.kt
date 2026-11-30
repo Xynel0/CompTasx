@@ -1,16 +1,45 @@
 package com.example.comptasx.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -22,17 +51,24 @@ import com.example.comptasx.model.Task
 import com.example.comptasx.ui.components.AppTopBar
 import com.example.comptasx.ui.components.CategoryChip
 import com.example.comptasx.ui.components.GradientButton
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun TaskDetailScreen(
     task: Task,
     onBack: () -> Unit,
     onToggle: () -> Unit,
-    onEdit: () -> Unit
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
 ) {
     var starred by remember { mutableStateOf(false) }
     val cardColors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     val cardShape = RoundedCornerShape(16.dp)
+    val fmt = remember { SimpleDateFormat("dd/MM HH:mm", Locale("pt", "BR")) }
+    val createdLabel = if (task.createdAt > 0L) fmt.format(Date(task.createdAt)) else "—"
+    val updatedLabel = if (task.updatedAt > 0L) fmt.format(Date(task.updatedAt)) else "—"
 
     Scaffold(
         topBar = { AppTopBar(title = "Detalhes", onBack = onBack) },
@@ -94,7 +130,9 @@ fun TaskDetailScreen(
                         contentDescription = if (starred) "Remover dos favoritos" else "Marcar como favorita"
                     )
                 }
-                IconButton(onClick = { /* TODO: menu */ }) { Icon(Icons.Outlined.MoreVert, contentDescription = "Mais opções") }
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Excluir tarefa", tint = MaterialTheme.colorScheme.error)
+                }
             }
 
             Card(shape = cardShape, colors = cardColors, modifier = Modifier.fillMaxWidth()) {
@@ -132,9 +170,8 @@ fun TaskDetailScreen(
                         Spacer(Modifier.weight(1f))
                         Icon(Icons.Outlined.History, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    // TODO: trocar por dados reais (data de criação e de edição) quando houver banco de dados
-                    HistoryRow(MaterialTheme.colorScheme.primary, "Criada hoje", "08:30")
-                    HistoryRow(MaterialTheme.colorScheme.tertiary, "Última edição", "há 20 minutos")
+                    HistoryRow(MaterialTheme.colorScheme.primary, "Criada em", createdLabel)
+                    HistoryRow(MaterialTheme.colorScheme.tertiary, "Última edição", updatedLabel)
                 }
             }
         }

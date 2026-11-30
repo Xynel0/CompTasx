@@ -1,17 +1,36 @@
 package com.example.comptasx.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.SettingsBrightness
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,12 +40,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.comptasx.ui.components.Avatar
+import com.example.comptasx.model.UserProfile
 import com.example.comptasx.ui.components.AppTopBar
+import com.example.comptasx.ui.components.Avatar
 import com.example.comptasx.ui.theme.ThemeMode
 
 @Composable
 fun SettingsScreen(
+    userProfile: UserProfile?,
     themeMode: ThemeMode,
     onThemeChange: (ThemeMode) -> Unit,
     onBack: () -> Unit,
@@ -34,6 +55,7 @@ fun SettingsScreen(
 ) {
     val cardColors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     val cardShape = RoundedCornerShape(16.dp)
+    val displayUsername = userProfile?.username?.ifBlank { "usuário" } ?: "usuário"
 
     Scaffold(
         topBar = { AppTopBar(title = "Configurações", onBack = onBack) },
@@ -48,13 +70,11 @@ fun SettingsScreen(
         ) {
             Card(shape = cardShape, colors = cardColors, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(initials = "AS", size = 56.dp)
+                    Avatar(initials = userProfile?.initials ?: "US", size = 56.dp)
                     Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {  /* TODO: Mudar as iniciais, e-mail e nome de exemplo pelos do usuário */
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Ana Silva", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        }
-                        Text("ana.silva@email.com", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(Modifier.weight(1f)) {
+                        Text(displayUsername, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("@$displayUsername", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Icon(Icons.Outlined.ChevronRight, contentDescription = "Abrir perfil")
                 }
@@ -85,7 +105,6 @@ fun SettingsScreen(
                                 Text("Idioma", fontWeight = FontWeight.SemiBold)
                                 Text("Idioma da interface e formatos", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            // TODO: abrir menu de idiomas
                             Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(10.dp)) {
                                 Text("Português (Brasil)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
                             }

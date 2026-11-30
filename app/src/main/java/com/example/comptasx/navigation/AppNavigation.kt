@@ -1,13 +1,24 @@
 package com.example.comptasx.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.example.comptasx.model.TaskStore
+import com.example.comptasx.data.AuthRepository
+import com.example.comptasx.data.TodoRepository
+import com.example.comptasx.model.Task
+import com.example.comptasx.model.TaskList
+import com.example.comptasx.model.UserProfile
 import com.example.comptasx.ui.screens.LoginScreen
 import com.example.comptasx.ui.screens.NewTaskScreen
 import com.example.comptasx.ui.screens.SettingsScreen
@@ -15,6 +26,10 @@ import com.example.comptasx.ui.screens.SignUpScreen
 import com.example.comptasx.ui.screens.TaskDetailScreen
 import com.example.comptasx.ui.screens.TaskListScreen
 import com.example.comptasx.ui.theme.ThemeMode
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
 
 @Composable
 fun AppNavigation(
@@ -22,56 +37,154 @@ fun AppNavigation(
     onThemeChange: (ThemeMode) -> Unit
 ) {
     val nav = rememberNavController()
-    val store = remember { TaskStore() }
+    val scope = rememberCoroutineScope()
+    val authRepository = remember { AuthRepository(FirebaseAuth.getInstance(), FirebaseFirestore.getInstance()) }
+    val todoRepository = remember { TodoRepository(FirebaseFirestore.getInstance()) }
+
+    var currentUser by remember { mutableStateOf<UserProfile?>(null) }
+    var selectedListId by rememberSaveable { mutableStateOf("") }
+    var editingTask by remember { mutableStateOf<Task?>(null) }
+
+    LaunchedEffect(Unit) {
+        val active = authRepository.getActiveProfile()
+        if (active != null) {
+            currentUser = active
+            nav.navigate("tasks") { popUpTo("login") { inclusive = true } }
+        }
+    }
+
+    val uid = currentUser?.uid.orEmpty()
+    val lists by remember(uid) {
+        if (uid.isBlank()) emptyFlow<List<TaskList>>() else todoRepository.observeLists(uid)
+    }.collectAsState(initial = emptyList())
+
+    LaunchedEffect(lists, selectedListId) {
+        if (lists.isNotEmpty() && lists.none { it.id == selectedListId }) {
+            selectedListId = lists.first().id
+        }
+    }
+
+    val tasks by remember(uid, selectedListId) {
+        if (uid.isBlank() || selectedListId.isBlank()) emptyFlow<List<Task>>()
+        else todoRepository.observeTasks(uid, selectedListId)
+    }.collectAsState(initial = emptyList())
 
     NavHost(navController = nav, startDestination = "login") {
         composable("login") {
             LoginScreen(
-                onLogin = { nav.navigate("tasks") { popUpTo("login") { inclusive = true } } },
+                authRepository = authRepository,
+                onLoginSuccess = { profile ->
+                    currentUser = profile
+                    nav.navigate("tasks") { popUpTo("login") { inclusive = true } }
+                },
                 onCreateAccount = { nav.navigate("signup") }
             )
         }
         composable("signup") {
             SignUpScreen(
+                authRepository = authRepository,
                 onBack = { nav.popBackStack() },
-                onSignUp = { nav.navigate("tasks") { popUpTo("login") { inclusive = true } } },
+                onSignUpSuccess = { profile ->
+                    currentUser = profile
+                    nav.navigate("tasks") { popUpTo("login") { inclusive = true } }
+                },
                 onGoToLogin = { nav.popBackStack() }
             )
         }
         composable("tasks") {
             TaskListScreen(
-                tasks = store.tasks,
-                onTaskClick = { id -> nav.navigate("detail/$id") },
-                onToggle = { id -> store.toggle(id) },
-                onAddTask = { nav.navigate("new") },
+                userProfile = currentUser,
+                lists = lists,
+                selectedListId = selectedListId,
+                tasks = tasks,
+                onSelectList = { selectedListId = it },
+                onCreateList = { title ->
+                    if (uid.isNotBlank()) {
+                        scope.launch {
+                            todoRepository.createList(uid, title).onSuccess { created ->
+                                selectedListId = created.id
+                            }
+                        }
+                    }
+                },
+                onTaskClick = { taskId -> nav.navigate("detail/$taskId") },
+                onToggle = { task ->
+                    if (uid.isNotBlank() && selectedListId.isNotBlank()) {
+                        scope.launch { todoRepository.toggleTask(uid, selectedListId, task) }
+                    }
+                },
+                onAddTask = {
+                    editingTask = null
+                    nav.navigate("new")
+                },
                 onOpenSettings = { nav.navigate("settings") }
             )
         }
         composable(
             route = "detail/{id}",
-            arguments = listOf(navArgument("id") { type = NavType.IntType })
+            arguments = listOf(navArgument("id") { type = NavType.StringType })
         ) { entry ->
-            val id = entry.arguments?.getInt("id") ?: return@composable
-            val task = store.byId(id) ?: return@composable
+            val taskId = entry.arguments?.getString("id") ?: return@composable
+            val task = tasks.firstOrNull { it.id == taskId } ?: return@composable
             TaskDetailScreen(
                 task = task,
                 onBack = { nav.popBackStack() },
-                onToggle = { store.toggle(id) },
-                onEdit = { /* TODO: tela de edição (pode reaproveitar NewTaskScreen) */ }
+                onToggle = {
+                    if (uid.isNotBlank() && selectedListId.isNotBlank()) {
+                        scope.launch { todoRepository.toggleTask(uid, selectedListId, task) }
+                    }
+                },
+                onEdit = {
+                    editingTask = task
+                    nav.navigate("new")
+                },
+                onDelete = {
+                    if (uid.isNotBlank() && selectedListId.isNotBlank()) {
+                        scope.launch {
+                            todoRepository.deleteTask(uid, selectedListId, task.id)
+                            nav.popBackStack()
+                        }
+                    }
+                }
             )
         }
         composable("new") {
             NewTaskScreen(
-                onBack = { nav.popBackStack() },
-                onSave = { task -> store.add(task); nav.popBackStack() }
+                lists = lists,
+                initialListId = selectedListId,
+                initialTask = editingTask,
+                onBack = {
+                    editingTask = null
+                    nav.popBackStack()
+                },
+                onSave = { targetListId, task ->
+                    if (uid.isNotBlank() && targetListId.isNotBlank()) {
+                        scope.launch {
+                            if (task.id.isBlank()) {
+                                todoRepository.addTask(uid, targetListId, task)
+                            } else {
+                                todoRepository.updateTask(uid, targetListId, task)
+                            }
+                            selectedListId = targetListId
+                            editingTask = null
+                            nav.popBackStack()
+                        }
+                    }
+                }
             )
         }
         composable("settings") {
             SettingsScreen(
+                userProfile = currentUser,
                 themeMode = themeMode,
                 onThemeChange = onThemeChange,
                 onBack = { nav.popBackStack() },
-                onLogout = { nav.navigate("login") { popUpTo("tasks") { inclusive = true } } }
+                onLogout = {
+                    authRepository.logout()
+                    currentUser = null
+                    selectedListId = ""
+                    nav.navigate("login") { popUpTo("tasks") { inclusive = true } }
+                }
             )
         }
     }

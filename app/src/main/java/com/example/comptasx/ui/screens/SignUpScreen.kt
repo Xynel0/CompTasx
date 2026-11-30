@@ -1,39 +1,57 @@
 package com.example.comptasx.ui.screens
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Mail
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.comptasx.data.AuthRepository
+import com.example.comptasx.model.UserProfile
 import com.example.comptasx.ui.components.AppTextField
 import com.example.comptasx.ui.components.AppTopBar
 import com.example.comptasx.ui.components.GradientButton
+import kotlinx.coroutines.launch
 
 @Composable
 fun SignUpScreen(
+    authRepository: AuthRepository,
     onBack: () -> Unit,
-    onSignUp: () -> Unit,
+    onSignUpSuccess: (UserProfile) -> Unit,
     onGoToLogin: () -> Unit
 ) {
-    var name by rememberSaveable { mutableStateOf("") }
-    var email by rememberSaveable { mutableStateOf("") }
+    var username by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
-    var confirm by rememberSaveable { mutableStateOf("") }
-
-    val mismatch = confirm.isNotEmpty() && confirm != password
-    val shortpassword = password.isNotEmpty() && password.length < 6
-    val canSubmit = name.isNotBlank() && email.contains("@") && password.length >= 6 && password == confirm
+    var confirmPassword by rememberSaveable { mutableStateOf("") }
+    var errorText by rememberSaveable { mutableStateOf<String?>(null) }
+    var loading by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val canSubmit = !loading &&
+        username.trim().length >= 3 &&
+        password.length >= 6 &&
+        confirmPassword.isNotEmpty()
 
     Scaffold(
         topBar = { AppTopBar(title = "Cadastro", onBack = onBack) },
@@ -59,26 +77,61 @@ fun SignUpScreen(
                 Text("Criar Conta", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Comece a organizar sua rotina de forma simples e produtiva.",
+                    "Escolha seu nome de usuário e senha para acessar suas listas e tarefas.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            AppTextField(name, { name = it }, "Nome completo", "Ex: Beatriz Silva", leadingIcon = Icons.Outlined.Person)
-            AppTextField(email, { email = it }, "E-mail", "beatriz@exemplo.com", leadingIcon = Icons.Outlined.Mail, keyboardType = KeyboardType.Email)
             AppTextField(
-                password, { password = it }, "Senha", "Crie uma senha segura",
-                leadingIcon = Icons.Outlined.Lock, isPassword = true,
-                errorText = if(shortpassword) "Senha muito curta" else null,
-                supportingText = "Mínimo de 6 caracteres")
-            AppTextField(
-                confirm, { confirm = it }, "Confirmar senha", "Repita sua senha",
-                leadingIcon = Icons.Outlined.Lock, isPassword = true,
-                errorText = if (mismatch) "As senhas não coincidem" else null
+                value = username,
+                onValueChange = {
+                    username = it
+                    errorText = null
+                },
+                label = "Nome de usuário",
+                placeholder = "Ex: maria.silva",
+                leadingIcon = Icons.Outlined.Person,
+                supportingText = "Mínimo de 3 caracteres (letras, números, ., _ ou -)"
             )
-            GradientButton( /* TODO: Adicionar o usuário ao banco de dados*/
-                text = "Criar minha conta",
-                onClick = onSignUp,
+            AppTextField(
+                value = password,
+                onValueChange = {
+                    password = it
+                    errorText = null
+                },
+                label = "Senha",
+                placeholder = "Mínimo de 6 caracteres",
+                leadingIcon = Icons.Outlined.Lock,
+                isPassword = true
+            )
+            AppTextField(
+                value = confirmPassword,
+                onValueChange = {
+                    confirmPassword = it
+                    errorText = null
+                },
+                label = "Confirmar senha",
+                placeholder = "Repita a senha",
+                leadingIcon = Icons.Outlined.Lock,
+                isPassword = true,
+                errorText = errorText
+            )
+            GradientButton(
+                text = if (loading) "Salvando..." else "Criar minha conta",
+                onClick = {
+                    if (password != confirmPassword) {
+                        errorText = "As senhas não coincidem"
+                        return@GradientButton
+                    }
+                    loading = true
+                    errorText = null
+                    scope.launch {
+                        val result = authRepository.signUpWithUsernameAndPassword(username, password)
+                        loading = false
+                        result.onSuccess(onSignUpSuccess)
+                            .onFailure { errorText = it.message ?: "Erro ao cadastrar" }
+                    }
+                },
                 icon = Icons.AutoMirrored.Filled.ArrowForward,
                 enabled = canSubmit
             )
