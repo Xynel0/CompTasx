@@ -1,5 +1,4 @@
 package com.example.comptasx.ui.screens
-import com.example.comptasx.model.buildTaskBarCategories
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,13 +27,10 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -59,8 +55,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.comptasx.model.CustomCategory
 import com.example.comptasx.model.Task
-import com.example.comptasx.model.TaskCategory
 import com.example.comptasx.model.TaskList
+import com.example.comptasx.model.buildTaskBarCategories
 import com.example.comptasx.ui.components.AppTextField
 import com.example.comptasx.ui.components.AppTopBar
 import com.example.comptasx.ui.components.GradientButton
@@ -79,14 +75,27 @@ fun NewTaskScreen(
     onBack: () -> Unit,
     onSave: (targetListId: String, task: Task) -> Unit
 ) {
+    val parsedExistingTime = remember(initialTask?.dueLabel) {
+        val afterComma = initialTask?.dueLabel?.substringAfter(", ", "")?.trim().orEmpty()
+        val match = Regex("^(\\d{1,2}):(\\d{2})$").matchEntire(afterComma)
+        if (match != null) {
+            val h = match.groupValues[1].toIntOrNull()?.coerceIn(0, 23)
+            val m = match.groupValues[2].toIntOrNull()?.coerceIn(0, 59)
+            if (h != null && m != null) Pair(h, m) else null
+        } else {
+            null
+        }
+    }
+
     var selectedListId by rememberSaveable(initialListId, initialTask?.listId) {
         mutableStateOf(initialTask?.listId?.ifBlank { initialListId } ?: initialListId)
     }
     var title by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.title ?: "") }
-    val availableCategories: List<String> =
-        buildTaskBarCategories(customCategories = customCategories).mapNotNull { cc ->
-            cc.name.trim().takeIf { it.isNotEmpty() }
-        }.ifEmpty { listOf("Geral") }
+    val availableCategories: List<String> = remember(customCategories) {
+        buildTaskBarCategories(customCategories = customCategories)
+            .mapNotNull { cc -> cc.name.trim().takeIf { it.isNotEmpty() } }
+            .ifEmpty { listOf("Geral") }
+    }
     var selectedCategoryLabel by rememberSaveable(initialTask?.id) {
         mutableStateOf(
             initialTask?.effectiveCategoryName()?.takeIf { it.isNotBlank() }
@@ -96,8 +105,8 @@ fun NewTaskScreen(
     }
     var description by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.description ?: "") }
     var dateMillis by rememberSaveable(initialTask?.id) { mutableStateOf<Long?>(null) }
-    var hour by rememberSaveable(initialTask?.id) { mutableStateOf<Int?>(null) }
-    var minute by rememberSaveable(initialTask?.id) { mutableStateOf(0) }
+    var hour by rememberSaveable(initialTask?.id) { mutableStateOf(parsedExistingTime?.first) }
+    var minute by rememberSaveable(initialTask?.id) { mutableStateOf(parsedExistingTime?.second ?: 0) }
     var showDate by remember { mutableStateOf(false) }
     var showTime by remember { mutableStateOf(false) }
     var showError by remember { mutableStateOf(false) }
@@ -106,26 +115,38 @@ fun NewTaskScreen(
         SimpleDateFormat("dd 'de' MMM", Locale("pt", "BR"))
             .apply { timeZone = TimeZone.getTimeZone("UTC") }
             .format(Date(it))
-    } ?: (initialTask?.dueLabel?.substringBefore(",") ?: "Hoje")
+    } ?: (initialTask?.dueLabel?.substringBefore(",")?.trim()?.ifBlank { null } ?: "Hoje")
+
     val timeLabel = hour?.let { "%02d:%02d".format(it, minute) }
-        ?: (initialTask?.dueLabel?.substringAfter(", ", "")?.ifBlank { null } ?: "Definir")
+        ?: (initialTask?.dueLabel?.substringAfter(", ", "")?.trim()?.ifBlank { null } ?: "Definir")
 
     if (showDate) {
         val state = rememberDatePickerState(initialSelectedDateMillis = dateMillis)
         DatePickerDialog(
             onDismissRequest = { showDate = false },
             confirmButton = {
-                TextButton(onClick = { dateMillis = state.selectedDateMillis; showDate = false }) { Text("OK") }
+                TextButton(onClick = {
+                    dateMillis = state.selectedDateMillis
+                    showDate = false
+                }) { Text("OK") }
             },
             dismissButton = { TextButton(onClick = { showDate = false }) { Text("Cancelar") } }
         ) { DatePicker(state = state) }
     }
     if (showTime) {
-        val state = rememberTimePickerState(initialHour = hour ?: 9, initialMinute = minute, is24Hour = true)
+        val state = rememberTimePickerState(
+            initialHour = hour ?: 9,
+            initialMinute = minute,
+            is24Hour = true
+        )
         AlertDialog(
             onDismissRequest = { showTime = false },
             confirmButton = {
-                TextButton(onClick = { hour = state.hour; minute = state.minute; showTime = false }) { Text("OK") }
+                TextButton(onClick = {
+                    hour = state.hour
+                    minute = state.minute
+                    showTime = false
+                }) { Text("OK") }
             },
             dismissButton = { TextButton(onClick = { showTime = false }) { Text("Cancelar") } },
             text = { TimePicker(state = state) }
@@ -164,7 +185,7 @@ fun NewTaskScreen(
                             } else {
                                 val targetId = selectedListId.ifBlank { lists.firstOrNull()?.id.orEmpty() }
                                 val resolvedTime = if (hour != null) {
-                                    timeLabel
+                                    "%02d:%02d".format(hour, minute)
                                 } else {
                                     initialTask?.dueLabel
                                         ?.substringAfter(", ", "")
@@ -173,12 +194,15 @@ fun NewTaskScreen(
                                 }
                                 val due = if (resolvedTime != null) "$dateLabel, $resolvedTime" else dateLabel
                                 val chosenCategory = selectedCategoryLabel.trim().ifBlank { "Geral" }
+                                val matchedCatId = customCategories
+                                    .firstOrNull { it.name.trim().equals(chosenCategory, ignoreCase = true) }
+                                    ?.id
                                 val payload = (initialTask ?: Task()).copy(
                                     listId = targetId,
                                     title = title.trim(),
                                     description = description.trim(),
                                     categoryName = chosenCategory,
-                                    customCategoryId = null,
+                                    customCategoryId = matchedCatId,
                                     customCategoryName = chosenCategory,
                                     dueLabel = due,
                                     reminderLabel = null
@@ -262,8 +286,20 @@ fun NewTaskScreen(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PickerTile(Icons.Outlined.CalendarToday, "Prazo", dateLabel, "Escolher data", Modifier.weight(1f)) { showDate = true }
-                PickerTile(Icons.Outlined.Schedule, "Hora", timeLabel, "Escolher horário", Modifier.weight(1f)) { showTime = true }
+                PickerTile(
+                    icon = Icons.Outlined.CalendarToday,
+                    label = "Prazo",
+                    value = dateLabel,
+                    description = "Escolher data",
+                    modifier = Modifier.weight(1f)
+                ) { showDate = true }
+                PickerTile(
+                    icon = Icons.Outlined.Schedule,
+                    label = "Hora",
+                    value = timeLabel,
+                    description = "Escolher horário",
+                    modifier = Modifier.weight(1f)
+                ) { showTime = true }
             }
 
             AppTextField(

@@ -60,6 +60,7 @@ fun AppNavigation(
             todoRepository.seedDefaultCategoriesIfNeeded(uid)
         }
     }
+
     val lists by remember(uid) {
         if (uid.isBlank()) emptyFlow<List<TaskList>>() else todoRepository.observeLists(uid)
     }.collectAsState(initial = emptyList())
@@ -78,6 +79,7 @@ fun AppNavigation(
 
     val isGeneralSelected = lists.firstOrNull { it.id == selectedListId }
         ?.title?.trim()?.equals("Geral", ignoreCase = true) == true
+
     val tasks by remember(uid, selectedListId, isGeneralSelected) {
         if (uid.isBlank() || selectedListId.isBlank()) emptyFlow<List<Task>>()
         else if (isGeneralSelected) todoRepository.observeAllTasks(uid)
@@ -131,7 +133,8 @@ fun AppNavigation(
                     }
                 },
                 onDeleteList = { listId ->
-                    val isGeneral = lists.firstOrNull { it.id == listId }?.title?.trim()?.equals("Geral", ignoreCase = true) == true
+                    val isGeneral = lists.firstOrNull { it.id == listId }
+                        ?.title?.trim()?.equals("Geral", ignoreCase = true) == true
                     if (!isGeneral && uid.isNotBlank() && listId.isNotBlank()) {
                         scope.launch {
                             if (selectedListId == listId) {
@@ -180,8 +183,20 @@ fun AppNavigation(
             route = "detail/{id}",
             arguments = listOf(navArgument("id") { type = NavType.StringType })
         ) { entry ->
-            val taskId = entry.arguments?.getString("id") ?: return@composable
-            val task = tasks.firstOrNull { it.id == taskId } ?: return@composable
+            val taskId = entry.arguments?.getString("id")
+            if (taskId.isNullOrBlank()) {
+                LaunchedEffect(Unit) { nav.popBackStack() }
+                return@composable
+            }
+            val task = tasks.firstOrNull { it.id == taskId }
+            if (task == null) {
+                LaunchedEffect(taskId, tasks) {
+                    if (tasks.isNotEmpty() && tasks.none { it.id == taskId }) {
+                        nav.popBackStack()
+                    }
+                }
+                return@composable
+            }
             TaskDetailScreen(
                 task = task,
                 onBack = { nav.popBackStack() },
@@ -199,8 +214,9 @@ fun AppNavigation(
                     val targetListId = task.listId.ifBlank { selectedListId }
                     if (uid.isNotBlank() && targetListId.isNotBlank()) {
                         scope.launch {
-                            todoRepository.deleteTask(uid, targetListId, task.id)
-                            nav.popBackStack()
+                            todoRepository.deleteTask(uid, targetListId, task.id).onSuccess {
+                                nav.popBackStack()
+                            }
                         }
                     }
                 }
@@ -219,14 +235,23 @@ fun AppNavigation(
                 onSave = { targetListId, task ->
                     if (uid.isNotBlank() && targetListId.isNotBlank()) {
                         scope.launch {
-                            if (task.id.isBlank()) {
+                            val result = if (task.id.isBlank()) {
                                 todoRepository.addTask(uid, targetListId, task)
                             } else {
-                                todoRepository.updateTask(uid, targetListId, task, previousListId = editingTask?.listId)
+                                todoRepository.updateTask(
+                                    uid = uid,
+                                    listId = targetListId,
+                                    task = task,
+                                    previousListId = editingTask?.listId
+                                )
                             }
-                            selectedListId = targetListId
-                            editingTask = null
-                            nav.popBackStack()
+                            result.onSuccess {
+                                if (!isGeneralSelected) {
+                                    selectedListId = targetListId
+                                }
+                                editingTask = null
+                                nav.popBackStack()
+                            }
                         }
                     }
                 }

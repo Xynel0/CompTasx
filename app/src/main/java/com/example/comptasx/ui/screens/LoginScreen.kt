@@ -150,7 +150,7 @@ fun LoginScreen(
             )
             Spacer(Modifier.width(6.dp))
             Text(
-                "Autenticação e sincronização com Firebase3",
+                "Autenticação e sincronização com Firebase",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

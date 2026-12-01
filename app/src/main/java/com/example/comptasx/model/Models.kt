@@ -3,6 +3,7 @@ package com.example.comptasx.model
 import androidx.compose.ui.graphics.Color
 
 enum class TaskCategory(val label: String, val container: Color, val content: Color) {
+    GERAL("Geral", Color(0xFFE0E4EC), Color(0xFF1A2232)),
     TRABALHO("Trabalho", Color(0xFFE1DFFF), Color(0xFF2A14B4)),
     ESTUDOS("Estudos", Color(0xFF6FFBBE), Color(0xFF005236)),
     PESSOAL("Pessoal", Color(0xFFFFDCC2), Color(0xFF6E3900)),
@@ -48,9 +49,9 @@ data class Task(
     val updatedAt: Long = 0L
 ) {
     fun effectiveCategoryName(activeCategoryNames: Set<String> = emptySet()): String {
-        val raw = (customCategoryName?.trim()?.takeIf { it.isNotEmpty() }
+        val raw = customCategoryName?.trim()?.takeIf { it.isNotEmpty() }
             ?: categoryName.trim().takeIf { it.isNotEmpty() }
-            ?: "Geral")
+            ?: "Geral"
         if (raw.equals("Geral", ignoreCase = true)) return "Geral"
         if (activeCategoryNames.isNotEmpty() && raw.lowercase() !in activeCategoryNames) {
             return "Geral"
@@ -58,11 +59,16 @@ data class Task(
         return raw
     }
 
+    fun categoryFor(activeCategoryNames: Set<String> = emptySet()): TaskCategory {
+        val effective = effectiveCategoryName(activeCategoryNames)
+        return TaskCategory.entries.firstOrNull {
+            it.label.equals(effective, ignoreCase = true) ||
+                    it.name.equals(effective, ignoreCase = true)
+        } ?: TaskCategory.GERAL
+    }
+
     val category: TaskCategory
-        get() = TaskCategory.entries.firstOrNull {
-            it.label.equals(effectiveCategoryName(), ignoreCase = true) ||
-                it.name.equals(effectiveCategoryName(), ignoreCase = true)
-        } ?: TaskCategory.TRABALHO
+        get() = categoryFor()
 }
 
 fun buildTaskBarCategories(
@@ -76,10 +82,10 @@ fun buildTaskBarCategories(
     val dynamicItems = customCategories.filterNot { cat ->
         val norm = cat.name.trim().lowercase()
         norm.isEmpty() ||
-            norm == "geral" ||
-            hiddenSet.contains(cat.id.trim().lowercase()) ||
-            hiddenSet.contains(norm) ||
-            !seenNames.add(norm)
+                norm == "geral" ||
+                hiddenSet.contains(cat.id.trim().lowercase()) ||
+                hiddenSet.contains(norm) ||
+                !seenNames.add(norm)
     }
 
     return listOf(fixedGeneral) + dynamicItems
