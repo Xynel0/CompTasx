@@ -1,4 +1,5 @@
 package com.example.comptasx.ui.screens
+import com.example.comptasx.model.buildTaskBarCategories
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -6,7 +7,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.PlaylistAdd
@@ -39,7 +38,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -59,22 +60,6 @@ import com.example.comptasx.model.UserProfile
 import com.example.comptasx.ui.components.Avatar
 import com.example.comptasx.ui.components.CompletedTaskRow
 import com.example.comptasx.ui.components.TaskCard
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-
-private sealed interface CategoryFilter {
-    data object All : CategoryFilter
-    data class BuiltIn(val category: TaskCategory) : CategoryFilter
-    data class Custom(val id: String, val name: String) : CategoryFilter
-}
-
-private fun Task.matchesFilter(filter: CategoryFilter): Boolean = when (filter) {
-    CategoryFilter.All -> true
-    is CategoryFilter.BuiltIn -> customCategoryId.isNullOrBlank() && category == filter.category
-    is CategoryFilter.Custom -> customCategoryId == filter.id ||
-        (customCategoryId.isNullOrBlank() && customCategoryName.orEmpty().equals(filter.name, ignoreCase = true))
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -95,7 +80,16 @@ fun TaskListScreen(
     onAddTask: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    var filter by remember { mutableStateOf<CategoryFilter>(CategoryFilter.All) }
+    var filterCategoryName by rememberSaveable { mutableStateOf<String?>(null) }
+    val hiddenCategoryKeys = remember { mutableStateListOf<String>() }
+
+    LaunchedEffect(customCategories, filterCategoryName) {
+        val activeFilter = filterCategoryName
+        if (activeFilter != null && customCategories.none { it.name.equals(activeFilter, ignoreCase = true) }) {
+            filterCategoryName = null
+        }
+    }
+
     var showCompleted by rememberSaveable { mutableStateOf(true) }
     var showNewListDialog by rememberSaveable { mutableStateOf(false) }
     var newListName by rememberSaveable { mutableStateOf("") }
@@ -107,15 +101,20 @@ fun TaskListScreen(
 
     val activeList = lists.firstOrNull { it.id == selectedListId }
     val isDefaultGeneralList = activeList?.title?.trim()?.equals("Geral", ignoreCase = true) == true
-    val filtered = tasks.filter { it.matchesFilter(filter) }
+
+    val activeCategoryNames = customCategories.map { it.name.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+    val filtered = tasks.filter { task ->
+        val activeFilter = filterCategoryName
+        if (activeFilter == null) {
+            true
+        } else {
+            val rawCatLabel = (task.customCategoryName?.ifBlank { null } ?: task.category.label).trim()
+            val taskCatLabel = if (rawCatLabel.isBlank() || (activeCategoryNames.isNotEmpty() && rawCatLabel.lowercase() !in activeCategoryNames)) "Geral" else rawCatLabel
+            taskCatLabel.equals(activeFilter.trim(), ignoreCase = true)
+        }
+    }
     val pending = filtered.filter { !it.done }
     val completed = filtered.filter { it.done }
-    val today = remember {
-        SimpleDateFormat("EEEE, d 'de' MMMM", Locale("pt", "BR"))
-            .format(Date())
-            .replaceFirstChar { it.uppercase() }
-    }
-    val greetingName = userProfile?.username?.ifBlank { "usuário" } ?: "usuário"
 
     if (showNewListDialog) {
         AlertDialog(
@@ -156,7 +155,7 @@ fun TaskListScreen(
             title = { Text(if (confirmDeleteList) "Excluir lista" else "Editar Lista") },
             text = {
                 if (confirmDeleteList) {
-                    Text("Excluir \"${activeList.title}\" e todas as tarefas dela?")
+                    Text("Excluir \"" + activeList.title + "\" e todas as tarefas dela?")
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         OutlinedTextField(
@@ -258,7 +257,12 @@ fun TaskListScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("COMPTASX", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        Text(
+                            "COMPTASX",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
                         Text("Tarefas", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     }
                 },
@@ -292,94 +296,100 @@ fun TaskListScreen(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item {
-                Column {
-                    Text("Olá, $greetingName! 👋", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
-                    Spacer(Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(6.dp))
-                        Text(today, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-
             if (lists.isNotEmpty()) {
                 item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        LazyRow(
-                            modifier = Modifier.weight(1f),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(lists, key = { it.id }) { item ->
-                                FilterChip(
-                                    selected = item.id == selectedListId,
-                                    onClick = { onSelectList(item.id) },
-                                    label = { Text(item.title) }
-                                )
-                            }
-                        }
-                        if (activeList != null && !isDefaultGeneralList) {
-                            IconButton(
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(lists, key = { it.id }) { listItem ->
+                            val isSelected = listItem.id == selectedListId
+                            FilterChip(
+                                selected = isSelected,
                                 onClick = {
-                                    editListName = activeList.title
-                                    confirmDeleteList = false
-                                    showEditListDialog = true
+                                    if (isSelected) {
+                                        editListName = listItem.title
+                                        confirmDeleteList = false
+                                        showEditListDialog = true
+                                    } else {
+                                        onSelectList(listItem.id)
+                                    }
+                                },
+                                label = { Text(listItem.title) },
+                                trailingIcon = if (isSelected && !listItem.title.trim().equals("Geral", ignoreCase = true)) {
+                                    {
+                                        Icon(
+                                            Icons.Outlined.Edit,
+                                            contentDescription = "Editar lista " + listItem.title,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                } else {
+                                    null
                                 }
-                            ) {
-                                Icon(Icons.Outlined.Edit, contentDescription = "Editar lista")
-                            }
+                            )
                         }
                     }
                 }
             }
 
             item {
+                val mergedCategories = buildTaskBarCategories(
+                    customCategories = customCategories,
+                    hiddenCategoryKeys = hiddenCategoryKeys
+                )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
+                    items(mergedCategories, key = { it.id }) { cat ->
+                        val isFixedNone = cat.id == "fixed_none" || cat.name.trim().equals("Geral", ignoreCase = true)
+                        val activeCatSet = customCategories.map { it.name.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+                        val count = tasks.count { task ->
+                            val raw = (task.customCategoryName?.ifBlank { null } ?: task.category.label).trim()
+                            val eff = if (raw.isBlank() || (activeCatSet.isNotEmpty() && raw.lowercase() !in activeCatSet)) "Geral" else raw
+                            eff.equals(cat.name.trim(), ignoreCase = true)
+                        }
+                        val preset = TaskCategory.entries.firstOrNull {
+                            it.label.equals(cat.name.trim(), ignoreCase = true)
+                        }
                         FilterChip(
-                            selected = filter == CategoryFilter.All,
-                            onClick = { filter = CategoryFilter.All },
-                            label = { Text("Todas ${tasks.size}") }
-                        )
-                    }
-                    items(TaskCategory.entries) { cat ->
-                        val catFilter = CategoryFilter.BuiltIn(cat)
-                        val count = tasks.count { it.matchesFilter(catFilter) }
-                        FilterChip(
-                            selected = filter == catFilter,
-                            onClick = { filter = if (filter == catFilter) CategoryFilter.All else catFilter },
-                            label = { Text("${cat.label} $count") },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = cat.container,
-                                selectedLabelColor = cat.content
-                            )
-                        )
-                    }
-                    items(customCategories, key = { it.id }) { custom ->
-                        val catFilter = CategoryFilter.Custom(custom.id, custom.name)
-                        val count = tasks.count { it.matchesFilter(catFilter) }
-                        FilterChip(
-                            selected = filter == catFilter,
-                            onClick = { filter = if (filter == catFilter) CategoryFilter.All else catFilter },
-                            label = { Text("${custom.name} $count") },
-                            trailingIcon = {
-                                IconButton(
-                                    onClick = {
-                                        if (filter == catFilter) filter = CategoryFilter.All
-                                        onDeleteCategory(custom.id)
-                                    },
-                                    modifier = Modifier.size(18.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Outlined.Close,
-                                        contentDescription = "Excluir categoria ${custom.name}",
-                                        modifier = Modifier.size(14.dp)
-                                    )
+                            selected = filterCategoryName.equals(cat.name, ignoreCase = true),
+                            onClick = {
+                                filterCategoryName = if (filterCategoryName.equals(cat.name, ignoreCase = true)) {
+                                    null
+                                } else {
+                                    cat.name
                                 }
+                            },
+                            label = { Text(cat.name + " " + count) },
+                            trailingIcon = if (!isFixedNone) {
+                                {
+                                    IconButton(
+                                        onClick = {
+                                            if (filterCategoryName.equals(cat.name, ignoreCase = true)) {
+                                                filterCategoryName = null
+                                            }
+                                            val normName = cat.name.trim().lowercase()
+                                            if (!hiddenCategoryKeys.contains(cat.id)) hiddenCategoryKeys.add(cat.id)
+                                            if (normName.isNotEmpty() && !hiddenCategoryKeys.contains(normName)) {
+                                                hiddenCategoryKeys.add(normName)
+                                            }
+                                            onDeleteCategory(cat.id)
+                                        },
+                                        modifier = Modifier.size(18.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.Close,
+                                            contentDescription = if (cat.name.equals("Geral", ignoreCase = true)) null else "Excluir categoria " + cat.name,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                            colors = if (preset != null) {
+                                FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = preset.container,
+                                    selectedLabelColor = preset.content
+                                )
+                            } else {
+                                FilterChipDefaults.filterChipColors()
                             }
                         )
                     }
@@ -387,7 +397,14 @@ fun TaskListScreen(
                         FilterChip(
                             selected = false,
                             onClick = { showNewCategoryDialog = true },
-                            label = { Text("+ Nova categoria") }
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Filled.Add,
+                                    contentDescription = "Nova categoria",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text("Nova categoria") }
                         )
                     }
                 }
@@ -396,7 +413,7 @@ fun TaskListScreen(
             item {
                 SectionHeader(
                     title = "Hoje",
-                    badge = "${pending.size} pendentes"
+                    badge = pending.size.toString() + " pendentes"
                 )
             }
             items(pending, key = { it.id }) { task ->
@@ -406,7 +423,7 @@ fun TaskListScreen(
             item {
                 SectionHeader(
                     title = "Concluídas Hoje",
-                    badge = "${completed.size}",
+                    badge = completed.size.toString(),
                     actionLabel = if (showCompleted) "Ocultar" else "Mostrar",
                     actionIcon = if (showCompleted) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                     onAction = { showCompleted = !showCompleted }

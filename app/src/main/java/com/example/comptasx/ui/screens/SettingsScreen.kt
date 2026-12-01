@@ -201,8 +201,7 @@ fun SettingsScreen(
                         Text(displayUsername, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text("@$displayUsername", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Icon(Icons.Outlined.ChevronRight, contentDescription = "Abrir perfil")
-                }
+}
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -50,3 +50,24 @@ data class Task(
     val category: TaskCategory
         get() = TaskCategory.entries.firstOrNull { it.name == categoryName } ?: TaskCategory.TRABALHO
 }
+
+
+fun buildTaskBarCategories(
+    customCategories: List<CustomCategory>,
+    hiddenCategoryKeys: Collection<String> = emptyList()
+): List<CustomCategory> {
+    val hiddenSet = hiddenCategoryKeys.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+    val seenNames = mutableSetOf<String>("geral")
+    val fixedGeneral = CustomCategory(id = "fixed_geral", name = "Geral", createdAt = Long.MIN_VALUE)
+
+    val dynamicItems = customCategories.filterNot { cat ->
+        val norm = cat.name.trim().lowercase()
+        norm.isEmpty() ||
+            norm == "geral" ||
+            hiddenSet.contains(cat.id.trim().lowercase()) ||
+            hiddenSet.contains(norm) ||
+            !seenNames.add(norm)
+    }
+
+    return listOf(fixedGeneral) + dynamicItems
+}

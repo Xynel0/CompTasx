@@ -55,6 +55,11 @@ fun AppNavigation(
     }
 
     val uid = currentUser?.uid.orEmpty()
+    LaunchedEffect(uid) {
+        if (uid.isNotBlank()) {
+            todoRepository.seedDefaultCategoriesIfNeeded(uid)
+        }
+    }
     val lists by remember(uid) {
         if (uid.isBlank()) emptyFlow<List<TaskList>>() else todoRepository.observeLists(uid)
     }.collectAsState(initial = emptyList())
@@ -192,6 +197,7 @@ fun AppNavigation(
                 lists = lists,
                 initialListId = selectedListId,
                 initialTask = editingTask,
+                customCategories = customCategories,
                 onBack = {
                     editingTask = null
                     nav.popBackStack()
