@@ -135,7 +135,7 @@ fun SettingsScreen(
                     )
                     if (errorMessage != null) {
                         Text(
-                            text = errorMessage!!,
+                            text = errorMessage.orEmpty(),
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall
                         )

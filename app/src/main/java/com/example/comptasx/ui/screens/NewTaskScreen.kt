@@ -163,7 +163,15 @@ fun NewTaskScreen(
                                 showError = true
                             } else {
                                 val targetId = selectedListId.ifBlank { lists.firstOrNull()?.id.orEmpty() }
-                                val due = if (hour != null) "$dateLabel, $timeLabel" else initialTask?.dueLabel ?: dateLabel
+                                val resolvedTime = if (hour != null) {
+                                    timeLabel
+                                } else {
+                                    initialTask?.dueLabel
+                                        ?.substringAfter(", ", "")
+                                        ?.trim()
+                                        ?.ifBlank { null }
+                                }
+                                val due = if (resolvedTime != null) "$dateLabel, $resolvedTime" else dateLabel
                                 val chosenCategory = selectedCategoryLabel.trim().ifBlank { "Geral" }
                                 val payload = (initialTask ?: Task()).copy(
                                     listId = targetId,

@@ -76,8 +76,11 @@ fun AppNavigation(
         }
     }
 
-    val tasks by remember(uid, selectedListId) {
+    val isGeneralSelected = lists.firstOrNull { it.id == selectedListId }
+        ?.title?.trim()?.equals("Geral", ignoreCase = true) == true
+    val tasks by remember(uid, selectedListId, isGeneralSelected) {
         if (uid.isBlank() || selectedListId.isBlank()) emptyFlow<List<Task>>()
+        else if (isGeneralSelected) todoRepository.observeAllTasks(uid)
         else todoRepository.observeTasks(uid, selectedListId)
     }.collectAsState(initial = emptyList())
 
@@ -128,7 +131,8 @@ fun AppNavigation(
                     }
                 },
                 onDeleteList = { listId ->
-                    if (uid.isNotBlank() && listId.isNotBlank()) {
+                    val isGeneral = lists.firstOrNull { it.id == listId }?.title?.trim()?.equals("Geral", ignoreCase = true) == true
+                    if (!isGeneral && uid.isNotBlank() && listId.isNotBlank()) {
                         scope.launch {
                             if (selectedListId == listId) {
                                 selectedListId = lists.firstOrNull { it.id != listId }?.id.orEmpty()
@@ -160,8 +164,9 @@ fun AppNavigation(
                 },
                 onTaskClick = { taskId -> nav.navigate("detail/$taskId") },
                 onToggle = { task ->
-                    if (uid.isNotBlank() && selectedListId.isNotBlank()) {
-                        scope.launch { todoRepository.toggleTask(uid, selectedListId, task) }
+                    val targetListId = task.listId.ifBlank { selectedListId }
+                    if (uid.isNotBlank() && targetListId.isNotBlank()) {
+                        scope.launch { todoRepository.toggleTask(uid, targetListId, task) }
                     }
                 },
                 onAddTask = {
@@ -181,8 +186,9 @@ fun AppNavigation(
                 task = task,
                 onBack = { nav.popBackStack() },
                 onToggle = {
-                    if (uid.isNotBlank() && selectedListId.isNotBlank()) {
-                        scope.launch { todoRepository.toggleTask(uid, selectedListId, task) }
+                    val targetListId = task.listId.ifBlank { selectedListId }
+                    if (uid.isNotBlank() && targetListId.isNotBlank()) {
+                        scope.launch { todoRepository.toggleTask(uid, targetListId, task) }
                     }
                 },
                 onEdit = {
@@ -190,9 +196,10 @@ fun AppNavigation(
                     nav.navigate("new")
                 },
                 onDelete = {
-                    if (uid.isNotBlank() && selectedListId.isNotBlank()) {
+                    val targetListId = task.listId.ifBlank { selectedListId }
+                    if (uid.isNotBlank() && targetListId.isNotBlank()) {
                         scope.launch {
-                            todoRepository.deleteTask(uid, selectedListId, task.id)
+                            todoRepository.deleteTask(uid, targetListId, task.id)
                             nav.popBackStack()
                         }
                     }
@@ -215,7 +222,7 @@ fun AppNavigation(
                             if (task.id.isBlank()) {
                                 todoRepository.addTask(uid, targetListId, task)
                             } else {
-                                todoRepository.updateTask(uid, targetListId, task)
+                                todoRepository.updateTask(uid, targetListId, task, previousListId = editingTask?.listId)
                             }
                             selectedListId = targetListId
                             editingTask = null

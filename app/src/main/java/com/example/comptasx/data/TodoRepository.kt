@@ -305,6 +305,89 @@ class TodoRepository(
         }
     }
 
+    fun observeAllTasks(uid: String): Flow<List<Task>> = callbackFlow {
+        val listRegs = mutableMapOf<String, com.google.firebase.firestore.ListenerRegistration>()
+        val tasksByList = mutableMapOf<String, List<Task>>()
+        val lock = Any()
+
+        fun emitMerged() {
+            val merged = synchronized(lock) {
+                tasksByList.values.flatten().sortedByDescending { it.createdAt }
+            }
+            trySend(merged)
+        }
+
+        val listsReg = listsCollection(uid).addSnapshotListener { snap, err ->
+            if (err != null) {
+                trySend(emptyList())
+                return@addSnapshotListener
+            }
+            val currentIds = snap?.documents?.mapNotNull { doc ->
+                val title = doc.getString("title")?.trim().orEmpty()
+                if (title.isBlank()) null else (doc.get("id")?.toString()?.ifBlank { doc.id } ?: doc.id)
+            }?.toSet().orEmpty()
+
+            synchronized(lock) {
+                val removedIds = listRegs.keys - currentIds
+                for (removedId in removedIds) {
+                    listRegs.remove(removedId)?.remove()
+                    tasksByList.remove(removedId)
+                }
+                for (listId in currentIds) {
+                    if (!listRegs.containsKey(listId)) {
+                        val reg = tasksCollection(uid, listId)
+                            .orderBy("createdAt", Query.Direction.DESCENDING)
+                            .addSnapshotListener { tSnap, tErr ->
+                                if (tErr != null) return@addSnapshotListener
+                                val items = tSnap?.documents?.mapNotNull { doc ->
+                                    try {
+                                        val rawId = doc.get("id")?.toString()?.ifBlank { doc.id } ?: doc.id
+                                        val data = doc.data.orEmpty()
+                                        val rawCustom = (data["customCategoryName"] as? String)?.trim().orEmpty()
+                                        val rawCat = (data["categoryName"] as? String)?.trim().orEmpty()
+                                        val resolvedCat = rawCustom.ifBlank { rawCat }.ifBlank { "Geral" }
+                                        Task(
+                                            id = rawId,
+                                            listId = listId,
+                                            title = data["title"] as? String ?: "",
+                                            description = data["description"] as? String ?: "",
+                                            categoryName = resolvedCat,
+                                            customCategoryId = data["customCategoryId"] as? String,
+                                            customCategoryName = resolvedCat,
+                                            dueLabel = data["dueLabel"] as? String ?: "Hoje",
+                                            done = data["done"] as? Boolean ?: false,
+                                            doneAt = data["doneAt"] as? String,
+                                            urgent = data["urgent"] as? Boolean ?: false,
+                                            reminderLabel = data["reminderLabel"] as? String,
+                                            createdAt = (data["createdAt"] as? Number)?.toLong() ?: 0L,
+                                            updatedAt = (data["updatedAt"] as? Number)?.toLong() ?: 0L
+                                        )
+                                    } catch (_: Exception) {
+                                        null
+                                    }
+                                }.orEmpty()
+                                synchronized(lock) {
+                                    tasksByList[listId] = items
+                                }
+                                emitMerged()
+                            }
+                        listRegs[listId] = reg
+                    }
+                }
+            }
+            emitMerged()
+        }
+
+        awaitClose {
+            listsReg.remove()
+            synchronized(lock) {
+                listRegs.values.forEach { it.remove() }
+                listRegs.clear()
+                tasksByList.clear()
+            }
+        }
+    }
+
     fun observeTasks(uid: String, listId: String): Flow<List<Task>> = callbackFlow {
         val reg = tasksCollection(uid, listId)
             .orderBy("createdAt", Query.Direction.DESCENDING)
@@ -367,7 +450,7 @@ class TodoRepository(
         }
     }
 
-    suspend fun updateTask(uid: String, listId: String, task: Task): Result<Unit> {
+    suspend fun updateTask(uid: String, listId: String, task: Task, previousListId: String? = null): Result<Unit> {
         return try {
             val now = System.currentTimeMillis()
             val cat = task.effectiveCategoryName()
@@ -381,6 +464,10 @@ class TodoRepository(
                 updatedAt = now
             )
             tasksCollection(uid, listId).document(task.id).set(payload).await()
+            val oldListId = previousListId?.trim().orEmpty()
+            if (oldListId.isNotEmpty() && oldListId != listId && task.id.isNotBlank()) {
+                tasksCollection(uid, oldListId).document(task.id).delete().await()
+            }
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)

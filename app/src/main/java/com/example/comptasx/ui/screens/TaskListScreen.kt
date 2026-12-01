@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.outlined.CalendarToday
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -167,7 +168,7 @@ fun TaskListScreen(
             },
             confirmButton = {
                 Row {
-                    if (!isDefaultGeneralList) {
+                    if (!isDefaultGeneralList && !activeList.title.trim().equals("Geral", ignoreCase = true)) {
                         TextButton(
                             onClick = {
                                 showEditListDialog = false
@@ -368,15 +369,13 @@ fun TaskListScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(
-                            "COMPTASX",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text("Tarefas", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    }
+                    Text(
+                        "COMPTASX",
+                        style = MaterialTheme.typography.titleLarge.copy(letterSpacing = 0.8.sp),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
                 },
                 actions = {
                     IconButton(onClick = {}) {
@@ -541,7 +540,7 @@ fun TaskListScreen(
 
             item {
                 SectionHeader(
-                    title = "Hoje",
+                    title = "Pendentes",
                     badge = pending.size.toString() + " pendentes"
                 )
             }
@@ -551,7 +550,7 @@ fun TaskListScreen(
 
             item {
                 SectionHeader(
-                    title = "Concluídas Hoje",
+                    title = "Concluídas",
                     badge = completed.size.toString(),
                     actionLabel = if (showCompleted) "Ocultar" else "Mostrar",
                     actionIcon = if (showCompleted) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,

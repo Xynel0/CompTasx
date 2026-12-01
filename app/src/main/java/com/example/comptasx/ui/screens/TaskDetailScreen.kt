@@ -33,6 +33,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,9 +60,10 @@ fun TaskDetailScreen(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    var isDeleting by remember { mutableStateOf(false) }
     val cardColors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     val cardShape = RoundedCornerShape(16.dp)
-    val fmt = remember { SimpleDateFormat("dd/MM HH:mm", Locale("pt", "BR")) }
+    val fmt = remember { SimpleDateFormat("dd/MM HH:mm", Locale.forLanguageTag("pt-BR")) }
     val createdLabel = if (task.createdAt > 0L) fmt.format(Date(task.createdAt)) else "—"
     val updatedLabel = if (task.updatedAt > 0L) fmt.format(Date(task.updatedAt)) else "—"
 
@@ -117,7 +121,13 @@ fun TaskDetailScreen(
                 }
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, contentDescription = "Editar tarefa") }
-                IconButton(onClick = onDelete) {
+                IconButton(
+                    enabled = !isDeleting,
+                    onClick = {
+                        isDeleting = true
+                        onDelete()
+                    }
+                ) {
                     Icon(Icons.Outlined.DeleteOutline, contentDescription = "Excluir tarefa", tint = MaterialTheme.colorScheme.error)
                 }
             }
