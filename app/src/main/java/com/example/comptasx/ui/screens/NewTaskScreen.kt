@@ -83,27 +83,15 @@ fun NewTaskScreen(
         mutableStateOf(initialTask?.listId?.ifBlank { initialListId } ?: initialListId)
     }
     var title by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.title ?: "") }
-    var category by rememberSaveable(initialTask?.id) {
-        mutableStateOf(initialTask?.category ?: TaskCategory.TRABALHO)
-    }
-    val availableCategories: List<Pair<String, TaskCategory?>> =
-        buildTaskBarCategories(customCategories = customCategories).map { cc ->
-            val cleanName = cc.name.trim()
-            val preset = if (cleanName.equals("Geral", ignoreCase = true)) {
-                null
-            } else {
-                TaskCategory.entries.firstOrNull {
-                    it.label.equals(cleanName, ignoreCase = true) || it.name.equals(cleanName, ignoreCase = true)
-                }
-            }
-            cleanName to preset
-        }
+    val availableCategories: List<String> =
+        buildTaskBarCategories(customCategories = customCategories).mapNotNull { cc ->
+            cc.name.trim().takeIf { it.isNotEmpty() }
+        }.ifEmpty { listOf("Geral") }
     var selectedCategoryLabel by rememberSaveable(initialTask?.id) {
         mutableStateOf(
-            initialTask?.customCategoryName?.ifBlank { null }
-                ?: initialTask?.category?.label
-                ?: availableCategories.firstOrNull()?.first
-                ?: TaskCategory.TRABALHO.label
+            initialTask?.effectiveCategoryName()?.takeIf { it.isNotBlank() }
+                ?: availableCategories.firstOrNull()
+                ?: "Geral"
         )
     }
     var description by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.description ?: "") }
@@ -176,17 +164,14 @@ fun NewTaskScreen(
                             } else {
                                 val targetId = selectedListId.ifBlank { lists.firstOrNull()?.id.orEmpty() }
                                 val due = if (hour != null) "$dateLabel, $timeLabel" else initialTask?.dueLabel ?: dateLabel
-                                val matchedPreset = TaskCategory.entries.firstOrNull {
-                                    it.label.equals(selectedCategoryLabel.trim(), ignoreCase = true) ||
-                                        it.name.equals(selectedCategoryLabel.trim(), ignoreCase = true)
-                                }
-                                val isNoneSelected = selectedCategoryLabel.trim().equals("Geral", ignoreCase = true)
+                                val chosenCategory = selectedCategoryLabel.trim().ifBlank { "Geral" }
                                 val payload = (initialTask ?: Task()).copy(
                                     listId = targetId,
                                     title = title.trim(),
                                     description = description.trim(),
-                                    categoryName = if (selectedCategoryLabel.equals("Geral", ignoreCase = true)) "" else (matchedPreset ?: category).name,
-                                    customCategoryName = if (selectedCategoryLabel.equals("Geral", ignoreCase = true)) null else if (matchedPreset == null && selectedCategoryLabel.isNotBlank()) selectedCategoryLabel.trim() else null,
+                                    categoryName = chosenCategory,
+                                    customCategoryId = null,
+                                    customCategoryName = chosenCategory,
                                     dueLabel = due,
                                     reminderLabel = null
                                 )
@@ -254,27 +239,15 @@ fun NewTaskScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    availableCategories.forEach { (catLabel, preset) ->
+                    availableCategories.forEach { catLabel ->
                         val isSelected = selectedCategoryLabel.equals(catLabel, ignoreCase = true)
                         FilterChip(
                             selected = isSelected,
-                            onClick = {
-                                selectedCategoryLabel = catLabel
-                                if (preset != null) category = preset
-                            },
+                            onClick = { selectedCategoryLabel = catLabel },
                             label = { Text(catLabel) },
                             leadingIcon = if (isSelected) {
                                 { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                            } else null,
-                            colors = if (preset != null) {
-                                FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = preset.container,
-                                    selectedLabelColor = preset.content,
-                                    selectedLeadingIconColor = preset.content
-                                )
-                            } else {
-                                FilterChipDefaults.filterChipColors()
-                            }
+                            } else null
                         )
                     }
                 }

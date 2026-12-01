@@ -232,13 +232,8 @@ fun TaskCategoryBadge(
     activeCategoryNames: Set<String> = emptySet(),
     modifier: Modifier = Modifier
 ) {
-    val rawLabel = (task.customCategoryName?.trim()?.takeIf { it.isNotEmpty() }
-        ?: task.categoryName.trim().takeIf { it.isNotEmpty() }
-        ?: "Geral")
-    val isDeletedOrNone = rawLabel.equals("Geral", ignoreCase = true) ||
-        (activeCategoryNames.isNotEmpty() && rawLabel.lowercase() !in activeCategoryNames)
-
-    if (isDeletedOrNone) {
+    val label = task.effectiveCategoryName(activeCategoryNames)
+    if (label.equals("Geral", ignoreCase = true)) {
         CategoryChip(
             label = "Geral",
             containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -246,14 +241,7 @@ fun TaskCategoryBadge(
             modifier = modifier
         )
     } else {
-        val preset = TaskCategory.entries.firstOrNull {
-            it.label.equals(rawLabel, ignoreCase = true) || it.name.equals(rawLabel, ignoreCase = true)
-        }
-        if (preset != null) {
-            CategoryChip(label = preset.label, containerColor = preset.container, contentColor = preset.content, modifier = modifier)
-        } else {
-            CategoryChip(label = rawLabel, modifier = modifier)
-        }
+        CategoryChip(label = label, modifier = modifier)
     }
 }
 

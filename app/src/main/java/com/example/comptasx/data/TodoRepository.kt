@@ -2,7 +2,6 @@ package com.example.comptasx.data
 
 import com.example.comptasx.model.CustomCategory
 import com.example.comptasx.model.Task
-import com.example.comptasx.model.TaskCategory
 import com.example.comptasx.model.TaskList
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
@@ -17,6 +16,8 @@ import java.util.Locale
 class TodoRepository(
     private val firestore: FirebaseFirestore
 ) {
+    private val initialCategoryNames = listOf("Trabalho", "Estudos", "Pessoal", "Saúde")
+
     private fun userDoc(uid: String) =
         firestore.collection("users").document(uid)
 
@@ -118,13 +119,13 @@ class TodoRepository(
             val existing = catCol.limit(1).get().await()
             if (existing.isEmpty) {
                 val now = System.currentTimeMillis()
-                TaskCategory.entries.forEachIndexed { idx, cat ->
-                    val doc = catCol.document("default_${cat.name.lowercase()}")
+                initialCategoryNames.forEachIndexed { idx, catName ->
+                    val doc = catCol.document()
                     doc.set(
-                        mapOf(
-                            "id" to doc.id,
-                            "name" to cat.label,
-                            "createdAt" to (now + idx)
+                        CustomCategory(
+                            id = doc.id,
+                            name = catName,
+                            createdAt = now + idx
                         )
                     ).await()
                 }
@@ -145,7 +146,7 @@ class TodoRepository(
                     try {
                         val rawId = doc.get("id")?.toString()?.ifBlank { doc.id } ?: doc.id
                         val name = doc.getString("name")?.trim().orEmpty()
-                        if (name.isBlank()) null
+                        if (name.isBlank() || name.equals("Geral", ignoreCase = true)) null
                         else CustomCategory(
                             id = rawId,
                             name = name,
@@ -155,7 +156,7 @@ class TodoRepository(
                         null
                     }
                 }.orEmpty()
-                trySend(items)
+                trySend(items.sortedBy { it.createdAt })
             }
         awaitClose { reg.remove() }
     }
@@ -165,9 +166,21 @@ class TodoRepository(
         if (clean.isEmpty()) {
             return Result.failure(IllegalArgumentException("Informe o nome da categoria"))
         }
+        if (clean.equals("Geral", ignoreCase = true)) {
+            return Result.failure(IllegalArgumentException("A categoria Geral já é padrão"))
+        }
         return try {
+            val col = categoriesCollection(uid)
+            val existing = col.get().await()
+            val duplicate = existing.documents.any { doc ->
+                val docName = doc.getString("name")?.trim().orEmpty()
+                docName.equals(clean, ignoreCase = true)
+            }
+            if (duplicate) {
+                return Result.failure(IllegalArgumentException("Já existe uma categoria com esse nome"))
+            }
             val now = System.currentTimeMillis()
-            val ref = categoriesCollection(uid).document()
+            val ref = col.document()
             val category = CustomCategory(id = ref.id, name = clean, createdAt = now)
             ref.set(category).await()
             Result.success(category)
@@ -176,8 +189,71 @@ class TodoRepository(
         }
     }
 
+    suspend fun renameCategory(uid: String, categoryId: String, newName: String): Result<Unit> {
+        val clean = newName.trim()
+        if (clean.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Informe o nome da categoria"))
+        }
+        if (clean.equals("Geral", ignoreCase = true)) {
+            return Result.failure(IllegalArgumentException("Nome reservado para a categoria Geral"))
+        }
+        if (categoryId.equals("fixed_geral", ignoreCase = true) || categoryId.equals("fixed_none", ignoreCase = true)) {
+            return Result.failure(IllegalArgumentException("A categoria Geral não pode ser editada"))
+        }
+        if (uid.isBlank() || categoryId.isBlank()) {
+            return Result.failure(IllegalArgumentException("Categoria inválida"))
+        }
+        return try {
+            val col = categoriesCollection(uid)
+            val snap = col.get().await()
+            val targetDoc = snap.documents.firstOrNull { doc ->
+                val rawId = doc.get("id")?.toString()?.trim().orEmpty()
+                doc.id == categoryId || rawId == categoryId
+            } ?: return Result.failure(IllegalArgumentException("Categoria não encontrada"))
+
+            val oldName = targetDoc.getString("name")?.trim().orEmpty()
+            val conflict = snap.documents.any { doc ->
+                doc.id != targetDoc.id &&
+                    doc.getString("name")?.trim()?.equals(clean, ignoreCase = true) == true
+            }
+            if (conflict) {
+                return Result.failure(IllegalArgumentException("Já existe uma categoria com esse nome"))
+            }
+
+            targetDoc.reference.update("name", clean).await()
+
+            if (oldName.isNotBlank() && !oldName.equals(clean, ignoreCase = true)) {
+                val listsSnap = listsCollection(uid).get().await()
+                for (listDoc in listsSnap.documents) {
+                    val tSnap = listDoc.reference.collection("tasks").get().await()
+                    for (tDoc in tSnap.documents) {
+                        val tCustom = tDoc.getString("customCategoryName")?.trim().orEmpty()
+                        val tCatName = tDoc.getString("categoryName")?.trim().orEmpty()
+                        val matchesOld = tCustom.equals(oldName, ignoreCase = true) ||
+                            tCatName.equals(oldName, ignoreCase = true)
+                        if (matchesOld) {
+                            tDoc.reference.update(
+                                mapOf(
+                                    "customCategoryName" to clean,
+                                    "categoryName" to clean
+                                )
+                            ).await()
+                        }
+                    }
+                }
+            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun deleteCategory(uid: String, categoryId: String): Result<Unit> {
-        if (categoryId.equals("fixed_none", ignoreCase = true) || categoryId.trim().equals("Geral", ignoreCase = true)) {
+        if (
+            categoryId.equals("fixed_geral", ignoreCase = true) ||
+            categoryId.equals("fixed_none", ignoreCase = true) ||
+            categoryId.trim().equals("Geral", ignoreCase = true)
+        ) {
             return Result.success(Unit)
         }
         if (uid.isBlank() || categoryId.isBlank()) {
@@ -187,23 +263,6 @@ class TodoRepository(
             val col = categoriesCollection(uid)
             val snap = col.get().await()
             val deletedNames = mutableSetOf<String>()
-
-            val directDoc = col.document(categoryId).get().await()
-            if (directDoc.exists()) {
-                directDoc.getString("name")?.trim()?.takeIf { it.isNotBlank() }?.let {
-                    deletedNames.add(it.lowercase())
-                }
-                directDoc.reference.delete().await()
-            }
-
-            if (categoryId.startsWith("default_")) {
-                val enumKey = categoryId.removePrefix("default_").uppercase()
-                val preset = TaskCategory.entries.firstOrNull { it.name == enumKey }
-                if (preset != null) {
-                    deletedNames.add(preset.label.lowercase())
-                    deletedNames.add(preset.name.lowercase())
-                }
-            }
 
             for (doc in snap.documents) {
                 val rawId = doc.get("id")?.toString()?.trim().orEmpty()
@@ -219,22 +278,23 @@ class TodoRepository(
                 }
             }
 
-            // Reseta tarefas que usavam a categoria excluída para "Geral"
-            val listsSnap = listsCollection(uid).get().await()
-            for (listDoc in listsSnap.documents) {
-                val tSnap = listDoc.reference.collection("tasks").get().await()
-                for (tDoc in tSnap.documents) {
-                    val tCustom = tDoc.getString("customCategoryName")?.trim().orEmpty()
-                    val tCatName = tDoc.getString("categoryName")?.trim().orEmpty()
-                    val isOrphan = (tCustom.isNotBlank() && deletedNames.contains(tCustom.lowercase())) ||
-                        (tCatName.isNotBlank() && deletedNames.contains(tCatName.lowercase()))
-                    if (isOrphan) {
-                        tDoc.reference.update(
-                            mapOf(
-                                "customCategoryName" to "Geral",
-                                "categoryName" to ""
-                            )
-                        ).await()
+            if (deletedNames.isNotEmpty()) {
+                val listsSnap = listsCollection(uid).get().await()
+                for (listDoc in listsSnap.documents) {
+                    val tSnap = listDoc.reference.collection("tasks").get().await()
+                    for (tDoc in tSnap.documents) {
+                        val tCustom = tDoc.getString("customCategoryName")?.trim().orEmpty()
+                        val tCatName = tDoc.getString("categoryName")?.trim().orEmpty()
+                        val isOrphan = (tCustom.isNotBlank() && deletedNames.contains(tCustom.lowercase())) ||
+                            (tCatName.isNotBlank() && deletedNames.contains(tCatName.lowercase()))
+                        if (isOrphan) {
+                            tDoc.reference.update(
+                                mapOf(
+                                    "customCategoryName" to "Geral",
+                                    "categoryName" to "Geral"
+                                )
+                            ).await()
+                        }
                     }
                 }
             }
@@ -244,6 +304,7 @@ class TodoRepository(
             Result.failure(e)
         }
     }
+
     fun observeTasks(uid: String, listId: String): Flow<List<Task>> = callbackFlow {
         val reg = tasksCollection(uid, listId)
             .orderBy("createdAt", Query.Direction.DESCENDING)
@@ -256,14 +317,17 @@ class TodoRepository(
                     try {
                         val rawId = doc.get("id")?.toString()?.ifBlank { doc.id } ?: doc.id
                         val data = doc.data.orEmpty()
+                        val rawCustom = (data["customCategoryName"] as? String)?.trim().orEmpty()
+                        val rawCat = (data["categoryName"] as? String)?.trim().orEmpty()
+                        val resolvedCat = rawCustom.ifBlank { rawCat }.ifBlank { "Geral" }
                         Task(
                             id = rawId,
                             listId = listId,
                             title = data["title"] as? String ?: "",
                             description = data["description"] as? String ?: "",
-                            categoryName = data["categoryName"] as? String ?: TaskCategory.TRABALHO.name,
+                            categoryName = resolvedCat,
                             customCategoryId = data["customCategoryId"] as? String,
-                            customCategoryName = data["customCategoryName"] as? String,
+                            customCategoryName = resolvedCat,
                             dueLabel = data["dueLabel"] as? String ?: "Hoje",
                             done = data["done"] as? Boolean ?: false,
                             doneAt = data["doneAt"] as? String,
@@ -285,11 +349,14 @@ class TodoRepository(
         return try {
             val now = System.currentTimeMillis()
             val ref = tasksCollection(uid, listId).document()
+            val cat = task.effectiveCategoryName()
             val payload = task.copy(
                 id = ref.id,
                 listId = listId,
                 title = task.title.trim(),
                 description = task.description.trim(),
+                categoryName = cat,
+                customCategoryName = cat,
                 createdAt = now,
                 updatedAt = now
             )
@@ -303,11 +370,14 @@ class TodoRepository(
     suspend fun updateTask(uid: String, listId: String, task: Task): Result<Unit> {
         return try {
             val now = System.currentTimeMillis()
+            val cat = task.effectiveCategoryName()
             val payload = task.copy(
                 id = task.id,
                 listId = listId,
                 title = task.title.trim(),
                 description = task.description.trim(),
+                categoryName = cat,
+                customCategoryName = cat,
                 updatedAt = now
             )
             tasksCollection(uid, listId).document(task.id).set(payload).await()

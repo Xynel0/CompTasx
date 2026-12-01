@@ -5,6 +5,9 @@ plugins {
 }
 
 android {
+    lint {
+        disable += "Typos"
+    }
     namespace = "com.example.comptasx"
     compileSdk {
         version = release(37)

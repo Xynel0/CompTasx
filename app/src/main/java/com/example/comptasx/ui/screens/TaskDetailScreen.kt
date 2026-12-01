@@ -43,7 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.comptasx.model.Task
 import com.example.comptasx.ui.components.AppTopBar
-import com.example.comptasx.ui.components.CategoryChip
+import com.example.comptasx.ui.components.TaskCategoryBadge
 import com.example.comptasx.ui.components.GradientButton
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -133,7 +133,7 @@ fun TaskDetailScreen(
                             modifier = Modifier.padding(top = 8.dp)
                         )
                     }
-                    CategoryChip(task.category)
+                    TaskCategoryBadge(task)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         InfoTile(Icons.Outlined.CalendarToday, "PRAZO FINAL", task.dueLabel, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
                     }

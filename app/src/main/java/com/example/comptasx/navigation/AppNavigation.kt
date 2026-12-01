@@ -144,6 +144,13 @@ fun AppNavigation(
                         }
                     }
                 },
+                onRenameCategory = { categoryId, newName ->
+                    if (uid.isNotBlank() && categoryId.isNotBlank()) {
+                        scope.launch {
+                            todoRepository.renameCategory(uid, categoryId, newName)
+                        }
+                    }
+                },
                 onDeleteCategory = { categoryId ->
                     if (uid.isNotBlank() && categoryId.isNotBlank()) {
                         scope.launch {

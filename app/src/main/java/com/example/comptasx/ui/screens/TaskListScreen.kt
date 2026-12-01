@@ -16,9 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -52,6 +50,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.outlined.CalendarToday
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 import com.example.comptasx.model.CustomCategory
 import com.example.comptasx.model.Task
 import com.example.comptasx.model.TaskCategory
@@ -74,6 +76,7 @@ fun TaskListScreen(
     onRenameList: (listId: String, newTitle: String) -> Unit,
     onDeleteList: (listId: String) -> Unit,
     onCreateCategory: (String) -> Unit = {},
+    onRenameCategory: (categoryId: String, newName: String) -> Unit = { _, _ -> },
     onDeleteCategory: (String) -> Unit = {},
     onTaskClick: (String) -> Unit,
     onToggle: (Task) -> Unit,
@@ -98,6 +101,9 @@ fun TaskListScreen(
     var confirmDeleteList by rememberSaveable { mutableStateOf(false) }
     var showNewCategoryDialog by rememberSaveable { mutableStateOf(false) }
     var newCategoryName by rememberSaveable { mutableStateOf("") }
+    var editingCategory by remember { mutableStateOf<CustomCategory?>(null) }
+    var editCategoryName by rememberSaveable { mutableStateOf("") }
+    var pendingDeleteCategory by remember { mutableStateOf<CustomCategory?>(null) }
 
     val activeList = lists.firstOrNull { it.id == selectedListId }
     val isDefaultGeneralList = activeList?.title?.trim()?.equals("Geral", ignoreCase = true) == true
@@ -108,9 +114,7 @@ fun TaskListScreen(
         if (activeFilter == null) {
             true
         } else {
-            val rawCatLabel = (task.customCategoryName?.ifBlank { null } ?: task.category.label).trim()
-            val taskCatLabel = if (rawCatLabel.isBlank() || (activeCategoryNames.isNotEmpty() && rawCatLabel.lowercase() !in activeCategoryNames)) "Geral" else rawCatLabel
-            taskCatLabel.equals(activeFilter.trim(), ignoreCase = true)
+            ((task.customCategoryName?.trim()?.takeIf { it.isNotEmpty() } ?: task.categoryName.trim().takeIf { it.isNotEmpty() } ?: "Geral").let { rawCat -> if (activeCategoryNames.isEmpty() || activeCategoryNames.contains(rawCat.lowercase())) rawCat else "Geral" }).equals(activeFilter.trim(), ignoreCase = true)
         }
     }
     val pending = filtered.filter { !it.done }
@@ -150,59 +154,37 @@ fun TaskListScreen(
             onDismissRequest = {
                 showEditListDialog = false
                 editListName = ""
-                confirmDeleteList = false
             },
-            title = { Text(if (confirmDeleteList) "Excluir lista" else "Editar Lista") },
+            title = { Text("Editar Lista") },
             text = {
-                if (confirmDeleteList) {
-                    Text("Excluir \"" + activeList.title + "\" e todas as tarefas dela?")
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        OutlinedTextField(
-                            value = editListName,
-                            onValueChange = { if (!isDefaultGeneralList) editListName = it },
-                            enabled = !isDefaultGeneralList,
-                            singleLine = true,
-                            placeholder = { Text("Nome da lista") }
-                        )
-                        if (!isDefaultGeneralList) {
-                            TextButton(
-                                onClick = { confirmDeleteList = true }
-                            ) {
-                                Text(
-                                    "Excluir lista",
-                                    color = MaterialTheme.colorScheme.error,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
-                }
+                OutlinedTextField(
+                    value = editListName,
+                    onValueChange = { if (!isDefaultGeneralList) editListName = it },
+                    enabled = !isDefaultGeneralList,
+                    singleLine = true,
+                    placeholder = { Text("Nome da lista") }
+                )
             },
             confirmButton = {
-                if (confirmDeleteList) {
-                    TextButton(
-                        onClick = {
-                            onDeleteList(activeList.id)
-                            editListName = ""
-                            confirmDeleteList = false
-                            showEditListDialog = false
-                        }
-                    ) {
-                        Text(
-                            "Excluir",
-                            color = MaterialTheme.colorScheme.error,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                } else {
-                    TextButton(
-                        onClick = {
-                            if (editListName.isNotBlank()) {
-                                onRenameList(activeList.id, editListName.trim())
-                                editListName = ""
-                                confirmDeleteList = false
+                Row {
+                    if (!isDefaultGeneralList) {
+                        TextButton(
+                            onClick = {
                                 showEditListDialog = false
+                                editListName = ""
+                                confirmDeleteList = true
+                            }
+                        ) {
+                            Text("Excluir", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            val trimmed = editListName.trim()
+                            if (!isDefaultGeneralList && trimmed.isNotBlank()) {
+                                onRenameList(activeList.id, trimmed)
+                                showEditListDialog = false
+                                editListName = ""
                             }
                         }
                     ) { Text("Salvar") }
@@ -211,14 +193,40 @@ fun TaskListScreen(
             dismissButton = {
                 TextButton(
                     onClick = {
-                        if (confirmDeleteList) {
-                            confirmDeleteList = false
-                        } else {
-                            editListName = ""
-                            showEditListDialog = false
-                        }
+                        showEditListDialog = false
+                        editListName = ""
                     }
-                ) { Text(if (confirmDeleteList) "Voltar" else "Cancelar") }
+                ) { Text("Cancelar") }
+            }
+        )
+    }
+
+    if (confirmDeleteList && activeList != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteList = false },
+            title = { Text("Excluir lista") },
+            text = {
+                Text("Excluir a lista \"${activeList.title}\"?")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val targetId = activeList.id
+                        confirmDeleteList = false
+                        val fallbackId = lists.firstOrNull { it.id != targetId }?.id ?: ""
+                        if (selectedListId == targetId && fallbackId.isNotEmpty()) {
+                            onSelectList(fallbackId)
+                        }
+                        onDeleteList(targetId)
+                    }
+                ) {
+                    Text("Excluir", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteList = false }) {
+                    Text("Cancelar")
+                }
             }
         )
     }
@@ -252,6 +260,110 @@ fun TaskListScreen(
         )
     }
 
+    val categoryToDelete = pendingDeleteCategory
+    if (categoryToDelete != null) {
+        AlertDialog(
+            onDismissRequest = { pendingDeleteCategory = null },
+            title = { Text("Excluir categoria") },
+            text = {
+                Text(
+                    "Excluir a categoria \"${categoryToDelete.name}\"? As tarefas nela passarão para \"Geral\"."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val targetId = categoryToDelete.id
+                        val targetName = categoryToDelete.name
+                        if (filterCategoryName.equals(targetName, ignoreCase = true)) {
+                            filterCategoryName = null
+                        }
+                        val normName = targetName.trim().lowercase()
+                        if (!hiddenCategoryKeys.contains(targetId)) hiddenCategoryKeys.add(targetId)
+                        if (normName.isNotEmpty() && !hiddenCategoryKeys.contains(normName)) {
+                            hiddenCategoryKeys.add(normName)
+                        }
+                        pendingDeleteCategory = null
+                        onDeleteCategory(targetId)
+                    }
+                ) {
+                    Text("Excluir", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteCategory = null }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+
+    editingCategory?.let { cat ->
+
+        val isGeneralCat = cat.id == "fixed_geral" ||
+            cat.id == "fixed_none" ||
+            cat.name.trim().equals("Geral", ignoreCase = true)
+        AlertDialog(
+            onDismissRequest = { editingCategory = null; editCategoryName = "" },
+            title = { Text("Editar Categoria") },
+            text = {
+                OutlinedTextField(
+                    value = editCategoryName,
+                    onValueChange = { if (!isGeneralCat) editCategoryName = it },
+                    enabled = !isGeneralCat,
+                    singleLine = true,
+                    placeholder = { Text("Nome da categoria") }
+                )
+            },
+            confirmButton = {
+                Row {
+                    if (!isGeneralCat) {
+                        TextButton(
+                            onClick = {
+                                val target = cat
+                                editingCategory = null
+                                editCategoryName = ""
+                                pendingDeleteCategory = target
+                            }
+                        ) {
+                            Text("Excluir", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            val trimmed = editCategoryName.trim()
+                            if (!isGeneralCat && trimmed.isNotBlank() && !trimmed.equals("Geral", ignoreCase = true)) {
+                                onRenameCategory(cat.id, trimmed)
+                                if (filterCategoryName.equals(cat.name, ignoreCase = true)) {
+                                    filterCategoryName = trimmed
+                                }
+                                editingCategory = null
+                                editCategoryName = ""
+                            }
+                        }
+                    ) { Text("Salvar") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingCategory = null; editCategoryName = "" }) { Text("Cancelar") }
+            }
+        )
+    }
+
+    val firstName = userProfile?.username
+        ?.trim()
+        ?.substringBefore(" ")
+        ?.takeIf { it.isNotBlank() }
+        ?: "dvar"
+    val formattedDate = remember {
+        val localePtBr = Locale.forLanguageTag("pt-BR")
+        val formatter = SimpleDateFormat("EEEE, d 'de' MMMM", localePtBr)
+        val nowDate = Calendar.getInstance(localePtBr).time
+        formatter.format(nowDate).replaceFirstChar { ch ->
+            if (ch.isLowerCase()) ch.titlecase(localePtBr) else ch.toString()
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -267,9 +379,6 @@ fun TaskListScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { showNewListDialog = true }) {
-                        Icon(Icons.Outlined.PlaylistAdd, contentDescription = "Nova lista")
-                    }
                     IconButton(onClick = {}) {
                         Icon(Icons.Outlined.Search, contentDescription = "Buscar tarefas")
                     }
@@ -296,24 +405,57 @@ fun TaskListScreen(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, bottom = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Olá, $firstName! 👋",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CalendarToday,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = formattedDate,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
             if (lists.isNotEmpty()) {
                 item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(lists, key = { it.id }) { listItem ->
-                            val isSelected = listItem.id == selectedListId
+                            val isSelected = selectedListId == listItem.id
+                            val isDefaultGeneralList = listItem.id == "default_general" ||
+                                listItem.title.trim().equals("Geral", ignoreCase = true)
                             FilterChip(
                                 selected = isSelected,
                                 onClick = {
                                     if (isSelected) {
                                         editListName = listItem.title
-                                        confirmDeleteList = false
                                         showEditListDialog = true
                                     } else {
                                         onSelectList(listItem.id)
                                     }
                                 },
                                 label = { Text(listItem.title) },
-                                trailingIcon = if (isSelected && !listItem.title.trim().equals("Geral", ignoreCase = true)) {
+                                trailingIcon = if (isSelected && !isDefaultGeneralList) {
                                     {
                                         Icon(
                                             Icons.Outlined.Edit,
@@ -324,6 +466,20 @@ fun TaskListScreen(
                                 } else {
                                     null
                                 }
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = { showNewListDialog = true },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Filled.Add,
+                                        contentDescription = "Nova lista",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text("Nova lista") }
                             )
                         }
                     }
@@ -337,60 +493,33 @@ fun TaskListScreen(
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(mergedCategories, key = { it.id }) { cat ->
-                        val isFixedNone = cat.id == "fixed_none" || cat.name.trim().equals("Geral", ignoreCase = true)
-                        val activeCatSet = customCategories.map { it.name.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+                        val isFixedGeneral = cat.id == "fixed_geral" ||
+                            cat.id == "fixed_none" ||
+                            cat.name.trim().equals("Geral", ignoreCase = true)
+                        val isSelected = filterCategoryName.equals(cat.name, ignoreCase = true)
                         val count = tasks.count { task ->
-                            val raw = (task.customCategoryName?.ifBlank { null } ?: task.category.label).trim()
-                            val eff = if (raw.isBlank() || (activeCatSet.isNotEmpty() && raw.lowercase() !in activeCatSet)) "Geral" else raw
-                            eff.equals(cat.name.trim(), ignoreCase = true)
-                        }
-                        val preset = TaskCategory.entries.firstOrNull {
-                            it.label.equals(cat.name.trim(), ignoreCase = true)
+                            ((task.customCategoryName?.trim()?.takeIf { it.isNotEmpty() } ?: task.categoryName.trim().takeIf { it.isNotEmpty() } ?: "Geral").let { rawCat -> if (activeCategoryNames.isEmpty() || activeCategoryNames.contains(rawCat.lowercase())) rawCat else "Geral" }).equals(cat.name.trim(), ignoreCase = true)
                         }
                         FilterChip(
-                            selected = filterCategoryName.equals(cat.name, ignoreCase = true),
+                            selected = isSelected,
                             onClick = {
-                                filterCategoryName = if (filterCategoryName.equals(cat.name, ignoreCase = true)) {
-                                    null
+                                if (isSelected && !isFixedGeneral) {
+                                    editingCategory = cat
+                                    editCategoryName = cat.name
                                 } else {
-                                    cat.name
+                                    filterCategoryName = if (isSelected) null else cat.name
                                 }
                             },
                             label = { Text(cat.name + " " + count) },
-                            trailingIcon = if (!isFixedNone) {
+                            trailingIcon = if (isSelected && !isFixedGeneral) {
                                 {
-                                    IconButton(
-                                        onClick = {
-                                            if (filterCategoryName.equals(cat.name, ignoreCase = true)) {
-                                                filterCategoryName = null
-                                            }
-                                            val normName = cat.name.trim().lowercase()
-                                            if (!hiddenCategoryKeys.contains(cat.id)) hiddenCategoryKeys.add(cat.id)
-                                            if (normName.isNotEmpty() && !hiddenCategoryKeys.contains(normName)) {
-                                                hiddenCategoryKeys.add(normName)
-                                            }
-                                            onDeleteCategory(cat.id)
-                                        },
-                                        modifier = Modifier.size(18.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Outlined.Close,
-                                            contentDescription = if (cat.name.equals("Geral", ignoreCase = true)) null else "Excluir categoria " + cat.name,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                    }
+                                    Icon(
+                                        Icons.Outlined.Edit,
+                                        contentDescription = "Editar categoria " + cat.name,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 }
-                            } else {
-                                null
-                            },
-                            colors = if (preset != null) {
-                                FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = preset.container,
-                                    selectedLabelColor = preset.content
-                                )
-                            } else {
-                                FilterChipDefaults.filterChipColors()
-                            }
+                            } else null
                         )
                     }
                     item {

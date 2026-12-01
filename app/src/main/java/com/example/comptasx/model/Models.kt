@@ -36,7 +36,7 @@ data class Task(
     val listId: String = "",
     val title: String = "",
     val description: String = "",
-    val categoryName: String = TaskCategory.TRABALHO.name,
+    val categoryName: String = "Geral",
     val customCategoryId: String? = null,
     val customCategoryName: String? = null,
     val dueLabel: String = "Hoje",
@@ -47,17 +47,30 @@ data class Task(
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L
 ) {
-    val category: TaskCategory
-        get() = TaskCategory.entries.firstOrNull { it.name == categoryName } ?: TaskCategory.TRABALHO
-}
+    fun effectiveCategoryName(activeCategoryNames: Set<String> = emptySet()): String {
+        val raw = (customCategoryName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: categoryName.trim().takeIf { it.isNotEmpty() }
+            ?: "Geral")
+        if (raw.equals("Geral", ignoreCase = true)) return "Geral"
+        if (activeCategoryNames.isNotEmpty() && raw.lowercase() !in activeCategoryNames) {
+            return "Geral"
+        }
+        return raw
+    }
 
+    val category: TaskCategory
+        get() = TaskCategory.entries.firstOrNull {
+            it.label.equals(effectiveCategoryName(), ignoreCase = true) ||
+                it.name.equals(effectiveCategoryName(), ignoreCase = true)
+        } ?: TaskCategory.TRABALHO
+}
 
 fun buildTaskBarCategories(
     customCategories: List<CustomCategory>,
     hiddenCategoryKeys: Collection<String> = emptyList()
 ): List<CustomCategory> {
     val hiddenSet = hiddenCategoryKeys.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
-    val seenNames = mutableSetOf<String>("geral")
+    val seenNames = mutableSetOf("geral")
     val fixedGeneral = CustomCategory(id = "fixed_geral", name = "Geral", createdAt = Long.MIN_VALUE)
 
     val dynamicItems = customCategories.filterNot { cat ->
