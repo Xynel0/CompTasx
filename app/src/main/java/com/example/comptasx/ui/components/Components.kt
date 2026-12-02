@@ -19,8 +19,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -161,6 +176,30 @@ fun AppTextField(
 }
 
 @Composable
+fun CategoryChip(
+    label: String,
+    containerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
+    contentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    modifier: Modifier = Modifier
+) {
+    Surface(color = containerColor, shape = CircleShape, modifier = modifier) {
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(contentColor))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                label,
+                color = contentColor,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+@Composable
 fun CategoryChip(category: TaskCategory, modifier: Modifier = Modifier) {
     Surface(color = category.container, shape = CircleShape, modifier = modifier) {
         Row(
@@ -184,6 +223,25 @@ fun Avatar(initials: String, modifier: Modifier = Modifier, size: Dp = 40.dp) {
         contentAlignment = Alignment.Center
     ) {
         Text(initials, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+fun TaskCategoryBadge(
+    task: Task,
+    activeCategoryNames: Set<String> = emptySet(),
+    modifier: Modifier = Modifier
+) {
+    val label = task.effectiveCategoryName(activeCategoryNames)
+    if (label.equals("Geral", ignoreCase = true)) {
+        CategoryChip(
+            label = "Geral",
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = modifier
+        )
+    } else {
+        CategoryChip(label = label, modifier = modifier)
     }
 }
 
@@ -222,16 +280,13 @@ fun TaskCard(
                 )
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CategoryChip(task.category)
+                    TaskCategoryBadge(task)
                     Spacer(Modifier.width(12.dp))
                     val tint = if (task.urgent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                     Icon(Icons.Outlined.Schedule, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(task.dueLabel, color = tint, style = MaterialTheme.typography.labelLarge)
                 }
-            }
-            IconButton(onClick = onClick) {
-                Icon(Icons.Outlined.Edit, contentDescription = "Abrir ${task.title}", modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -257,7 +312,7 @@ fun CompletedTaskRow(task: Task, onToggle: () -> Unit, modifier: Modifier = Modi
                 )
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CategoryChip(task.category)
+                    TaskCategoryBadge(task)
                     Spacer(Modifier.width(8.dp))
                     Text(
                         task.doneAt ?: "Concluída",

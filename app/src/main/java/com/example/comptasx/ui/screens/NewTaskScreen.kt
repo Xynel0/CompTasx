@@ -2,15 +2,50 @@ package com.example.comptasx.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -18,8 +53,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.comptasx.model.CustomCategory
 import com.example.comptasx.model.Task
-import com.example.comptasx.model.TaskCategory
+import com.example.comptasx.model.TaskList
+import com.example.comptasx.model.buildTaskBarCategories
 import com.example.comptasx.ui.components.AppTextField
 import com.example.comptasx.ui.components.AppTopBar
 import com.example.comptasx.ui.components.GradientButton
@@ -31,44 +68,85 @@ import java.util.TimeZone
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun NewTaskScreen(
+    lists: List<TaskList>,
+    initialListId: String,
+    initialTask: Task? = null,
+    customCategories: List<CustomCategory> = emptyList(),
     onBack: () -> Unit,
-    onSave: (Task) -> Unit
+    onSave: (targetListId: String, task: Task) -> Unit
 ) {
-    var title by rememberSaveable { mutableStateOf("") }
-    var category by rememberSaveable { mutableStateOf(TaskCategory.TRABALHO) }
-    var description by rememberSaveable { mutableStateOf("") }
-    var reminder by rememberSaveable { mutableStateOf(true) }
-    var dateMillis by rememberSaveable { mutableStateOf<Long?>(null) }
-    var hour by rememberSaveable { mutableStateOf<Int?>(null) }
-    var minute by rememberSaveable { mutableStateOf(0) }
+    val parsedExistingTime = remember(initialTask?.dueLabel) {
+        val afterComma = initialTask?.dueLabel?.substringAfter(", ", "")?.trim().orEmpty()
+        val match = Regex("^(\\d{1,2}):(\\d{2})$").matchEntire(afterComma)
+        if (match != null) {
+            val h = match.groupValues[1].toIntOrNull()?.coerceIn(0, 23)
+            val m = match.groupValues[2].toIntOrNull()?.coerceIn(0, 59)
+            if (h != null && m != null) Pair(h, m) else null
+        } else {
+            null
+        }
+    }
+
+    var selectedListId by rememberSaveable(initialListId, initialTask?.listId) {
+        mutableStateOf(initialTask?.listId?.ifBlank { initialListId } ?: initialListId)
+    }
+    var title by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.title ?: "") }
+    val availableCategories: List<String> = remember(customCategories) {
+        buildTaskBarCategories(customCategories = customCategories)
+            .mapNotNull { cc -> cc.name.trim().takeIf { it.isNotEmpty() } }
+            .ifEmpty { listOf("Geral") }
+    }
+    var selectedCategoryLabel by rememberSaveable(initialTask?.id) {
+        mutableStateOf(
+            initialTask?.effectiveCategoryName()?.takeIf { it.isNotBlank() }
+                ?: availableCategories.firstOrNull()
+                ?: "Geral"
+        )
+    }
+    var description by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.description ?: "") }
+    var dateMillis by rememberSaveable(initialTask?.id) { mutableStateOf<Long?>(null) }
+    var hour by rememberSaveable(initialTask?.id) { mutableStateOf(parsedExistingTime?.first) }
+    var minute by rememberSaveable(initialTask?.id) { mutableStateOf(parsedExistingTime?.second ?: 0) }
     var showDate by remember { mutableStateOf(false) }
     var showTime by remember { mutableStateOf(false) }
     var showError by remember { mutableStateOf(false) }
 
-    // O DatePicker devolve a data em UTC, por isso o formatador também usa UTC
     val dateLabel = dateMillis?.let {
         SimpleDateFormat("dd 'de' MMM", Locale("pt", "BR"))
             .apply { timeZone = TimeZone.getTimeZone("UTC") }
             .format(Date(it))
-    } ?: "Hoje"
-    val timeLabel = hour?.let { "%02d:%02d".format(it, minute) } ?: "Definir"
+    } ?: (initialTask?.dueLabel?.substringBefore(",")?.trim()?.ifBlank { null } ?: "Hoje")
+
+    val timeLabel = hour?.let { "%02d:%02d".format(it, minute) }
+        ?: (initialTask?.dueLabel?.substringAfter(", ", "")?.trim()?.ifBlank { null } ?: "Definir")
 
     if (showDate) {
         val state = rememberDatePickerState(initialSelectedDateMillis = dateMillis)
         DatePickerDialog(
             onDismissRequest = { showDate = false },
             confirmButton = {
-                TextButton(onClick = { dateMillis = state.selectedDateMillis; showDate = false }) { Text("OK") }
+                TextButton(onClick = {
+                    dateMillis = state.selectedDateMillis
+                    showDate = false
+                }) { Text("OK") }
             },
             dismissButton = { TextButton(onClick = { showDate = false }) { Text("Cancelar") } }
         ) { DatePicker(state = state) }
     }
     if (showTime) {
-        val state = rememberTimePickerState(initialHour = hour ?: 9, initialMinute = minute, is24Hour = true)
+        val state = rememberTimePickerState(
+            initialHour = hour ?: 9,
+            initialMinute = minute,
+            is24Hour = true
+        )
         AlertDialog(
             onDismissRequest = { showTime = false },
             confirmButton = {
-                TextButton(onClick = { hour = state.hour; minute = state.minute; showTime = false }) { Text("OK") }
+                TextButton(onClick = {
+                    hour = state.hour
+                    minute = state.minute
+                    showTime = false
+                }) { Text("OK") }
             },
             dismissButton = { TextButton(onClick = { showTime = false }) { Text("Cancelar") } },
             text = { TimePicker(state = state) }
@@ -76,7 +154,12 @@ fun NewTaskScreen(
     }
 
     Scaffold(
-        topBar = { AppTopBar(title = "Nova Tarefa", onBack = onBack) },
+        topBar = {
+            AppTopBar(
+                title = if (initialTask == null) "Nova Tarefa" else "Editar Tarefa",
+                onBack = onBack
+            )
+        },
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.background) {
                 Row(
@@ -100,16 +183,31 @@ fun NewTaskScreen(
                             if (title.isBlank()) {
                                 showError = true
                             } else {
-                                onSave(
-                                    Task(
-                                        id = 0,
-                                        title = title.trim(),
-                                        description = description.trim(),
-                                        category = category,
-                                        dueLabel = if (hour != null) "$dateLabel, $timeLabel" else dateLabel,
-                                        reminderLabel = if (reminder) "30 min antes" else null
-                                    )
+                                val targetId = selectedListId.ifBlank { lists.firstOrNull()?.id.orEmpty() }
+                                val resolvedTime = if (hour != null) {
+                                    "%02d:%02d".format(hour, minute)
+                                } else {
+                                    initialTask?.dueLabel
+                                        ?.substringAfter(", ", "")
+                                        ?.trim()
+                                        ?.ifBlank { null }
+                                }
+                                val due = if (resolvedTime != null) "$dateLabel, $resolvedTime" else dateLabel
+                                val chosenCategory = selectedCategoryLabel.trim().ifBlank { "Geral" }
+                                val matchedCatId = customCategories
+                                    .firstOrNull { it.name.trim().equals(chosenCategory, ignoreCase = true) }
+                                    ?.id
+                                val payload = (initialTask ?: Task()).copy(
+                                    listId = targetId,
+                                    title = title.trim(),
+                                    description = description.trim(),
+                                    categoryName = chosenCategory,
+                                    customCategoryId = matchedCatId,
+                                    customCategoryName = chosenCategory,
+                                    dueLabel = due,
+                                    reminderLabel = null
                                 )
+                                onSave(targetId, payload)
                             }
                         }
                     )
@@ -126,13 +224,35 @@ fun NewTaskScreen(
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             Column {
-                Text("Criar Nova Tarefa", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    if (initialTask == null) "Criar Nova Tarefa" else "Atualizar Tarefa",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.ExtraBold
+                )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Organize seu dia definindo prazos e categorias com clareza.",
+                    "Organize seu dia definindo prazos, listas e categorias com clareza.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+
+            if (lists.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Lista", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        lists.forEach { taskList ->
+                            FilterChip(
+                                selected = selectedListId == taskList.id,
+                                onClick = { selectedListId = taskList.id },
+                                label = { Text(taskList.title) }
+                            )
+                        }
+                    }
+                }
             }
 
             AppTextField(
@@ -151,32 +271,35 @@ fun NewTaskScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    TaskCategory.values().forEach { c ->
+                    availableCategories.forEach { catLabel ->
+                        val isSelected = selectedCategoryLabel.equals(catLabel, ignoreCase = true)
                         FilterChip(
-                            selected = category == c,
-                            onClick = { category = c },
-                            label = { Text(c.label) },
-                            leadingIcon = if (category == c) {
+                            selected = isSelected,
+                            onClick = { selectedCategoryLabel = catLabel },
+                            label = { Text(catLabel) },
+                            leadingIcon = if (isSelected) {
                                 { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                            } else null,
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = c.container,
-                                selectedLabelColor = c.content,
-                                selectedLeadingIconColor = c.content
-                            )
+                            } else null
                         )
                     }
-                    AssistChip(
-                        onClick = { /* TODO: criar categoria */ },
-                        label = { Text("Nova categoria") },
-                        leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                    )
                 }
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PickerTile(Icons.Outlined.CalendarToday, "Prazo", dateLabel, "Escolher data", Modifier.weight(1f)) { showDate = true }
-                PickerTile(Icons.Outlined.Schedule, "Hora", timeLabel, "Escolher horário", Modifier.weight(1f)) { showTime = true }
+                PickerTile(
+                    icon = Icons.Outlined.CalendarToday,
+                    label = "Prazo",
+                    value = dateLabel,
+                    description = "Escolher data",
+                    modifier = Modifier.weight(1f)
+                ) { showDate = true }
+                PickerTile(
+                    icon = Icons.Outlined.Schedule,
+                    label = "Hora",
+                    value = timeLabel,
+                    description = "Escolher horário",
+                    modifier = Modifier.weight(1f)
+                ) { showTime = true }
             }
 
             AppTextField(
@@ -188,21 +311,6 @@ fun NewTaskScreen(
                 minLines = 4
             )
 
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Lembrete Inteligente", fontWeight = FontWeight.Bold)
-                        Text("Lembrar 30 minutos antes", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(checked = reminder, onCheckedChange = { reminder = it })
-                }
-            }
             Spacer(Modifier.height(8.dp))
         }
     }
