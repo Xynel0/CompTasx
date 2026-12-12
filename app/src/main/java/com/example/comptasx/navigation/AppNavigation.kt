@@ -1,5 +1,6 @@
 package com.example.comptasx.navigation
 
+import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -9,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -20,6 +22,8 @@ import com.example.comptasx.model.CustomCategory
 import com.example.comptasx.model.Task
 import com.example.comptasx.model.TaskList
 import com.example.comptasx.model.UserProfile
+import com.example.comptasx.security.PrivateAccess
+import com.example.comptasx.security.findFragmentActivity
 import com.example.comptasx.ui.screens.LoginScreen
 import com.example.comptasx.ui.screens.NewTaskScreen
 import com.example.comptasx.ui.screens.SettingsScreen
@@ -29,7 +33,7 @@ import com.example.comptasx.ui.screens.TaskListScreen
 import com.example.comptasx.ui.theme.ThemeMode
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 @Composable
@@ -46,6 +50,12 @@ fun AppNavigation(
     var selectedListId by rememberSaveable { mutableStateOf("") }
     var editingTask by remember { mutableStateOf<Task?>(null) }
 
+    val context = LocalContext.current
+    val activity = remember(context) { context.findFragmentActivity() }
+    // Id da lista privada liberada agora ("" = nenhuma). Sobrevive a girar a tela e a ir para
+    // segundo plano, mas ao sair dela (ou ir para outra privada) a digital/senha é pedida de novo.
+    var unlockedPrivateListId by rememberSaveable { mutableStateOf("") }
+
     LaunchedEffect(Unit) {
         val active = authRepository.getActiveProfile()
         if (active != null) {
@@ -58,33 +68,89 @@ fun AppNavigation(
     LaunchedEffect(uid) {
         if (uid.isNotBlank()) {
             todoRepository.seedDefaultCategoriesIfNeeded(uid)
+            todoRepository.ensureDefaultPrivateListOnce(uid)
         }
     }
 
     val lists by remember(uid) {
-        if (uid.isBlank()) emptyFlow<List<TaskList>>() else todoRepository.observeLists(uid)
+        if (uid.isBlank()) flowOf(emptyList<TaskList>()) else todoRepository.observeLists(uid)
     }.collectAsState(initial = emptyList())
 
     val customCategories by remember(uid) {
-        if (uid.isBlank()) emptyFlow<List<CustomCategory>>() else todoRepository.observeCategories(uid)
+        if (uid.isBlank()) flowOf(emptyList<CustomCategory>()) else todoRepository.observeCategories(uid)
     }.collectAsState(initial = emptyList())
 
-    LaunchedEffect(lists, selectedListId) {
-        if (lists.isEmpty()) {
-            selectedListId = ""
-        } else if (lists.none { it.id == selectedListId }) {
-            selectedListId = lists.first().id
+    // A lista privada nunca fica selecionada sem autenticação
+    LaunchedEffect(lists, selectedListId, unlockedPrivateListId) {
+        val firstPublic = lists.firstOrNull { !it.privateList }
+        val selected = lists.firstOrNull { it.id == selectedListId }
+        when {
+            lists.isEmpty() -> Unit // ainda carregando: mantém a seleção (ex.: após girar a tela)
+            selected == null -> selectedListId = firstPublic?.id.orEmpty()
+            selected.privateList && unlockedPrivateListId != selectedListId -> selectedListId = firstPublic?.id.orEmpty()
         }
     }
 
-    val isGeneralSelected = lists.firstOrNull { it.id == selectedListId }
-        ?.title?.trim()?.equals("Geral", ignoreCase = true) == true
+    // Saiu da lista privada (para qualquer outra): trava de novo
+    LaunchedEffect(selectedListId) {
+        if (unlockedPrivateListId.isNotEmpty() && unlockedPrivateListId != selectedListId) {
+            unlockedPrivateListId = ""
+        }
+    }
 
-    val tasks by remember(uid, selectedListId, isGeneralSelected) {
-        if (uid.isBlank() || selectedListId.isBlank()) emptyFlow<List<Task>>()
-        else if (isGeneralSelected) todoRepository.observeAllTasks(uid)
-        else todoRepository.observeTasks(uid, selectedListId)
+    val selectedList = lists.firstOrNull { it.id == selectedListId }
+    val isPrivateSelected = selectedList?.privateList == true
+    val isGeneralSelected = selectedList?.title?.trim()?.equals("Geral", ignoreCase = true) == true
+
+    val tasks by remember(uid, selectedListId, isGeneralSelected, isPrivateSelected, unlockedPrivateListId) {
+        when {
+            uid.isBlank() || selectedListId.isBlank() -> flowOf(emptyList<Task>())
+            isPrivateSelected && unlockedPrivateListId != selectedListId -> flowOf(emptyList<Task>())
+            isGeneralSelected -> todoRepository.observeAllTasks(uid)
+            else -> todoRepository.observeTasks(uid, selectedListId)
+        }
     }.collectAsState(initial = emptyList())
+
+    /** Pede digital/senha do celular. Não libera nada por si só. */
+    fun authenticateUser(title: String, subtitle: String, onGranted: () -> Unit) {
+        val host = activity ?: return
+        PrivateAccess.authenticate(
+            activity = host,
+            title = title,
+            subtitle = subtitle,
+            onSuccess = onGranted,
+            onFailure = { message ->
+                if (message != null) Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            }
+        )
+    }
+
+    /** Abre uma lista privada: autentica e, se der certo, libera SÓ essa lista. */
+    fun requestPrivateAccess(listId: String, onGranted: () -> Unit) {
+        authenticateUser(
+            title = "Lista privada",
+            subtitle = "Confirme sua identidade para abrir esta lista"
+        ) {
+            unlockedPrivateListId = listId
+            onGranted()
+        }
+    }
+
+    fun updateListNow(listId: String, newTitle: String, isPrivate: Boolean) {
+        // Ajusta a liberação ANTES de gravar: quem está vendo a lista e a torna privada continua nela
+        if (isPrivate && selectedListId == listId) unlockedPrivateListId = listId
+        if (!isPrivate && unlockedPrivateListId == listId) unlockedPrivateListId = ""
+        scope.launch { todoRepository.updateList(uid, listId, newTitle, isPrivate) }
+    }
+
+    fun deleteListNow(listId: String) {
+        scope.launch {
+            if (selectedListId == listId) {
+                selectedListId = lists.firstOrNull { it.id != listId && !it.privateList }?.id.orEmpty()
+            }
+            todoRepository.deleteList(uid, listId)
+        }
+    }
 
     NavHost(navController = nav, startDestination = "login") {
         composable("login") {
@@ -115,32 +181,57 @@ fun AppNavigation(
                 selectedListId = selectedListId,
                 tasks = tasks,
                 customCategories = customCategories,
-                onSelectList = { selectedListId = it },
-                onCreateList = { title ->
+                onSelectList = { id ->
+                    val target = lists.firstOrNull { it.id == id }
+                    if (target?.privateList == true) {
+                        // Pede digital/senha sempre, a menos que já esteja nela e liberada
+                        if (!(id == selectedListId && id == unlockedPrivateListId)) {
+                            requestPrivateAccess(id) { selectedListId = id }
+                        }
+                    } else {
+                        unlockedPrivateListId = ""
+                        selectedListId = id
+                    }
+                },
+                onCreateList = { title, isPrivate ->
                     if (uid.isNotBlank()) {
                         scope.launch {
-                            todoRepository.createList(uid, title).onSuccess { created ->
-                                selectedListId = created.id
+                            todoRepository.createList(uid, title, isPrivate).onSuccess { created ->
+                                if (created.privateList) {
+                                    requestPrivateAccess(created.id) { selectedListId = created.id }
+                                } else {
+                                    selectedListId = created.id
+                                }
                             }
                         }
                     }
                 },
-                onRenameList = { listId, newTitle ->
-                    if (uid.isNotBlank() && listId.isNotBlank()) {
-                        scope.launch {
-                            todoRepository.renameList(uid, listId, newTitle)
+                onUpdateList = { listId, newTitle, isPrivate ->
+                    val target = lists.firstOrNull { it.id == listId }
+                    if (uid.isNotBlank() && listId.isNotBlank() && target != null) {
+                        if (target.privateList) {
+                            // Editar lista privada exige digital ou senha do celular
+                            authenticateUser(
+                                title = "Editar lista privada",
+                                subtitle = "Confirme sua identidade para salvar as alterações"
+                            ) { updateListNow(listId, newTitle, isPrivate) }
+                        } else {
+                            updateListNow(listId, newTitle, isPrivate)
                         }
                     }
                 },
                 onDeleteList = { listId ->
-                    val isGeneral = lists.firstOrNull { it.id == listId }
-                        ?.title?.trim()?.equals("Geral", ignoreCase = true) == true
+                    val target = lists.firstOrNull { it.id == listId }
+                    val isGeneral = target?.title?.trim()?.equals("Geral", ignoreCase = true) == true
                     if (!isGeneral && uid.isNotBlank() && listId.isNotBlank()) {
-                        scope.launch {
-                            if (selectedListId == listId) {
-                                selectedListId = lists.firstOrNull { it.id != listId }?.id.orEmpty()
-                            }
-                            todoRepository.deleteList(uid, listId)
+                        if (target != null && target.privateList) {
+                            // Excluir lista privada exige digital ou senha do celular, mesmo já liberada
+                            authenticateUser(
+                                title = "Excluir lista privada",
+                                subtitle = "Confirme sua identidade para excluir \"${target.title}\""
+                            ) { deleteListNow(listId) }
+                        } else {
+                            deleteListNow(listId)
                         }
                     }
                 },
@@ -224,7 +315,7 @@ fun AppNavigation(
         }
         composable("new") {
             NewTaskScreen(
-                lists = lists,
+                lists = lists.filter { !it.privateList || it.id == unlockedPrivateListId },
                 initialListId = selectedListId,
                 initialTask = editingTask,
                 customCategories = customCategories,
@@ -233,7 +324,8 @@ fun AppNavigation(
                     nav.popBackStack()
                 },
                 onSave = { targetListId, task ->
-                    if (uid.isNotBlank() && targetListId.isNotBlank()) {
+                    val targetIsPrivate = lists.firstOrNull { it.id == targetListId }?.privateList == true
+                    if (uid.isNotBlank() && targetListId.isNotBlank() && (!targetIsPrivate || targetListId == unlockedPrivateListId)) {
                         scope.launch {
                             val result = if (task.id.isBlank()) {
                                 todoRepository.addTask(uid, targetListId, task)
@@ -265,6 +357,7 @@ fun AppNavigation(
                 onBack = { nav.popBackStack() },
                 onLogout = {
                     authRepository.logout()
+                    unlockedPrivateListId = ""
                     currentUser = null
                     selectedListId = ""
                     nav.navigate("login") { popUpTo("tasks") { inclusive = true } }
@@ -273,6 +366,7 @@ fun AppNavigation(
                     scope.launch {
                         val res = authRepository.deleteAccount(uid, password)
                         res.onSuccess {
+                            unlockedPrivateListId = ""
                             currentUser = null
                             selectedListId = ""
                             nav.navigate("login") { popUpTo("tasks") { inclusive = true } }
