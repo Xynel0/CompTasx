@@ -26,10 +26,16 @@ data class UserProfile(
         get() = username.trim().take(2).uppercase().ifBlank { "US" }
 }
 
+/** Id fixo da lista privada padrão (criada junto com a conta). */
+const val PRIVATE_LIST_ID = "private_default"
+const val PRIVATE_LIST_TITLE = "Privada"
+
 data class TaskList(
     val id: String = "",
     val title: String = "",
-    val createdAt: Long = 0L
+    val createdAt: Long = 0L,
+    /** true = lista protegida por digital/senha do celular e que não pode ser excluída. */
+    val privateList: Boolean = false
 )
 
 data class Task(

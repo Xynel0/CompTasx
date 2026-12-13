@@ -1,6 +1,8 @@
 package com.example.comptasx.data
 
 import com.example.comptasx.model.CustomCategory
+import com.example.comptasx.model.PRIVATE_LIST_ID
+import com.example.comptasx.model.PRIVATE_LIST_TITLE
 import com.example.comptasx.model.Task
 import com.example.comptasx.model.TaskList
 import com.google.firebase.firestore.FirebaseFirestore
@@ -45,18 +47,19 @@ class TodoRepository(
                         else TaskList(
                             id = rawId,
                             title = title,
-                            createdAt = (doc.get("createdAt") as? Number)?.toLong() ?: 0L
+                            createdAt = (doc.get("createdAt") as? Number)?.toLong() ?: 0L,
+                            privateList = doc.getBoolean("privateList") == true
                         )
                     } catch (_: Exception) {
                         null
                     }
                 }.orEmpty()
-                trySend(items.sortedBy { it.createdAt })
+                trySend(items.sortedWith(compareBy({ it.privateList }, { it.createdAt })))
             }
         awaitClose { reg.remove() }
     }
 
-    suspend fun createList(uid: String, title: String): Result<TaskList> {
+    suspend fun createList(uid: String, title: String, isPrivate: Boolean = false): Result<TaskList> {
         val clean = title.trim()
         if (clean.isEmpty()) {
             return Result.failure(IllegalArgumentException("Informe o nome da lista"))
@@ -64,7 +67,7 @@ class TodoRepository(
         return try {
             val now = System.currentTimeMillis()
             val ref = listsCollection(uid).document()
-            val list = TaskList(id = ref.id, title = clean, createdAt = now)
+            val list = TaskList(id = ref.id, title = clean, createdAt = now, privateList = isPrivate)
             ref.set(list).await()
             Result.success(list)
         } catch (e: Exception) {
@@ -72,7 +75,7 @@ class TodoRepository(
         }
     }
 
-    suspend fun renameList(uid: String, listId: String, newTitle: String): Result<Unit> {
+    suspend fun updateList(uid: String, listId: String, newTitle: String, isPrivate: Boolean): Result<Unit> {
         val clean = newTitle.trim()
         if (clean.isEmpty()) {
             return Result.failure(IllegalArgumentException("Informe o nome da lista"))
@@ -83,7 +86,7 @@ class TodoRepository(
             if (currentTitle.equals("Geral", ignoreCase = true)) {
                 return Result.failure(IllegalArgumentException("A lista Geral não pode ser editada"))
             }
-            docRef.update("title", clean).await()
+            docRef.update(mapOf("title" to clean, "privateList" to isPrivate)).await()
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -105,6 +108,32 @@ class TodoRepository(
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
+        }
+    }
+
+    /**
+     * Cria a lista privada padrão UMA vez para contas antigas.
+     * Depois de marcada como criada, não é recriada (o usuário pode excluí-la).
+     */
+    suspend fun ensureDefaultPrivateListOnce(uid: String) {
+        if (uid.isBlank()) return
+        try {
+            val userRef = userDoc(uid)
+            if (userRef.get().await().getBoolean("defaultPrivateListSeeded") == true) return
+
+            val listRef = listsCollection(uid).document(PRIVATE_LIST_ID)
+            if (!listRef.get().await().exists()) {
+                listRef.set(
+                    mapOf(
+                        "id" to PRIVATE_LIST_ID,
+                        "title" to PRIVATE_LIST_TITLE,
+                        "createdAt" to System.currentTimeMillis(),
+                        "privateList" to true
+                    )
+                ).await()
+            }
+            userRef.update("defaultPrivateListSeeded", true).await()
+        } catch (_: Exception) {
         }
     }
 
@@ -214,7 +243,7 @@ class TodoRepository(
             val oldName = targetDoc.getString("name")?.trim().orEmpty()
             val conflict = snap.documents.any { doc ->
                 doc.id != targetDoc.id &&
-                    doc.getString("name")?.trim()?.equals(clean, ignoreCase = true) == true
+                        doc.getString("name")?.trim()?.equals(clean, ignoreCase = true) == true
             }
             if (conflict) {
                 return Result.failure(IllegalArgumentException("Já existe uma categoria com esse nome"))
@@ -230,7 +259,7 @@ class TodoRepository(
                         val tCustom = tDoc.getString("customCategoryName")?.trim().orEmpty()
                         val tCatName = tDoc.getString("categoryName")?.trim().orEmpty()
                         val matchesOld = tCustom.equals(oldName, ignoreCase = true) ||
-                            tCatName.equals(oldName, ignoreCase = true)
+                                tCatName.equals(oldName, ignoreCase = true)
                         if (matchesOld) {
                             tDoc.reference.update(
                                 mapOf(
@@ -269,9 +298,9 @@ class TodoRepository(
                 val docName = doc.getString("name")?.trim().orEmpty()
                 val matchesId = doc.id == categoryId || rawId == categoryId
                 val matchesName = docName.isNotBlank() && (
-                    docName.equals(categoryId, ignoreCase = true) ||
-                        deletedNames.contains(docName.lowercase())
-                )
+                        docName.equals(categoryId, ignoreCase = true) ||
+                                deletedNames.contains(docName.lowercase())
+                        )
                 if (matchesId || matchesName) {
                     if (docName.isNotBlank()) deletedNames.add(docName.lowercase())
                     doc.reference.delete().await()
@@ -286,7 +315,7 @@ class TodoRepository(
                         val tCustom = tDoc.getString("customCategoryName")?.trim().orEmpty()
                         val tCatName = tDoc.getString("categoryName")?.trim().orEmpty()
                         val isOrphan = (tCustom.isNotBlank() && deletedNames.contains(tCustom.lowercase())) ||
-                            (tCatName.isNotBlank() && deletedNames.contains(tCatName.lowercase()))
+                                (tCatName.isNotBlank() && deletedNames.contains(tCatName.lowercase()))
                         if (isOrphan) {
                             tDoc.reference.update(
                                 mapOf(
@@ -323,6 +352,7 @@ class TodoRepository(
                 return@addSnapshotListener
             }
             val currentIds = snap?.documents?.mapNotNull { doc ->
+                if (doc.getBoolean("privateList") == true) return@mapNotNull null
                 val title = doc.getString("title")?.trim().orEmpty()
                 if (title.isBlank()) null else (doc.get("id")?.toString()?.ifBlank { doc.id } ?: doc.id)
             }?.toSet().orEmpty()

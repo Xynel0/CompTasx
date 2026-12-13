@@ -1,5 +1,7 @@
 package com.example.comptasx.data
 
+import com.example.comptasx.model.PRIVATE_LIST_ID
+import com.example.comptasx.model.PRIVATE_LIST_TITLE
 import com.example.comptasx.model.UserProfile
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
@@ -47,6 +49,7 @@ class AuthRepository(
             val usernameRef = firestore.collection("usernames").document(key)
             val userRef = firestore.collection("users").document(user.uid)
             val defaultListRef = userRef.collection("lists").document()
+            val privateListRef = userRef.collection("lists").document(PRIVATE_LIST_ID)
             val profile = UserProfile(
                 uid = user.uid,
                 username = clean,
@@ -68,6 +71,15 @@ class AuthRepository(
                             "id" to defaultListRef.id,
                             "title" to "Geral",
                             "createdAt" to now
+                        )
+                    )
+                    tx.set(
+                        privateListRef,
+                        mapOf(
+                            "id" to PRIVATE_LIST_ID,
+                            "title" to PRIVATE_LIST_TITLE,
+                            "createdAt" to now + 1,
+                            "privateList" to true
                         )
                     )
                 }.await()

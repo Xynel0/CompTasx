@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -31,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -46,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -72,8 +76,8 @@ fun TaskListScreen(
     tasks: List<Task>,
     customCategories: List<CustomCategory> = emptyList(),
     onSelectList: (String) -> Unit,
-    onCreateList: (String) -> Unit,
-    onRenameList: (listId: String, newTitle: String) -> Unit,
+    onCreateList: (title: String, isPrivate: Boolean) -> Unit,
+    onUpdateList: (listId: String, newTitle: String, isPrivate: Boolean) -> Unit,
     onDeleteList: (listId: String) -> Unit,
     onCreateCategory: (String) -> Unit = {},
     onRenameCategory: (categoryId: String, newName: String) -> Unit = { _, _ -> },
@@ -97,8 +101,10 @@ fun TaskListScreen(
     var showCompleted by rememberSaveable { mutableStateOf(true) }
     var showNewListDialog by rememberSaveable { mutableStateOf(false) }
     var newListName by rememberSaveable { mutableStateOf("") }
+    var newListPrivate by rememberSaveable { mutableStateOf(false) }
     var showEditListDialog by rememberSaveable { mutableStateOf(false) }
     var editListName by rememberSaveable { mutableStateOf("") }
+    var editListPrivate by rememberSaveable { mutableStateOf(false) }
     var confirmDeleteList by rememberSaveable { mutableStateOf(false) }
     var showNewCategoryDialog by rememberSaveable { mutableStateOf(false) }
     var newCategoryName by rememberSaveable { mutableStateOf("") }
@@ -107,7 +113,7 @@ fun TaskListScreen(
     var pendingDeleteCategory by remember { mutableStateOf<CustomCategory?>(null) }
 
     val activeList = lists.firstOrNull { it.id == selectedListId }
-    val isActiveListGeneral = activeList?.id == "default_general" ||
+    val isActiveListLocked = activeList?.id == "default_general" ||
             activeList?.title?.trim()?.equals("Geral", ignoreCase = true) == true
 
     val activeCategoryNames = remember(customCategories) {
@@ -135,18 +141,42 @@ fun TaskListScreen(
             },
             title = { Text("Nova Lista") },
             text = {
-                OutlinedTextField(
-                    value = newListName,
-                    onValueChange = { newListName = it },
-                    singleLine = true,
-                    placeholder = { Text("Ex: Faculdade") }
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    OutlinedTextField(
+                        value = newListName,
+                        onValueChange = { newListName = it },
+                        singleLine = true,
+                        placeholder = { Text("Ex: Faculdade") }
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = newListPrivate,
+                                onValueChange = { newListPrivate = it },
+                                role = Role.Switch
+                            ),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Outlined.Lock, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Lista privada", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Pede digital ou senha do celular para abrir",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(checked = newListPrivate, onCheckedChange = null)
+                    }
+                }
             },
             confirmButton = {
                 TextButton(
                     onClick = {
                         if (newListName.isNotBlank()) {
-                            onCreateList(newListName.trim())
+                            onCreateList(newListName.trim(), newListPrivate)
                             newListName = ""
                             showNewListDialog = false
                         }
@@ -167,6 +197,7 @@ fun TaskListScreen(
 
     if (showEditListDialog && activeList != null) {
         val trimmedEdit = editListName.trim()
+        val hasEditChanges = trimmedEdit != activeList.title.trim() || editListPrivate != activeList.privateList
         AlertDialog(
             onDismissRequest = {
                 showEditListDialog = false
@@ -174,17 +205,50 @@ fun TaskListScreen(
             },
             title = { Text("Editar Lista") },
             text = {
-                OutlinedTextField(
-                    value = editListName,
-                    onValueChange = { if (!isActiveListGeneral) editListName = it },
-                    enabled = !isActiveListGeneral,
-                    singleLine = true,
-                    placeholder = { Text("Nome da lista") }
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    OutlinedTextField(
+                        value = editListName,
+                        onValueChange = { if (!isActiveListLocked) editListName = it },
+                        enabled = !isActiveListLocked,
+                        singleLine = true,
+                        placeholder = { Text("Nome da lista") }
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = editListPrivate,
+                                enabled = !isActiveListLocked,
+                                onValueChange = { editListPrivate = it },
+                                role = Role.Switch
+                            ),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Outlined.Lock, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Lista privada", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (activeList.privateList) {
+                                    "Salvar alterações e excluir pedem digital ou senha do celular"
+                                } else {
+                                    "Pede digital ou senha do celular para abrir"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = editListPrivate,
+                            onCheckedChange = null,
+                            enabled = !isActiveListLocked
+                        )
+                    }
+                }
             },
             confirmButton = {
                 Row {
-                    if (!isActiveListGeneral) {
+                    if (!isActiveListLocked) {
                         TextButton(
                             onClick = {
                                 showEditListDialog = false
@@ -197,13 +261,13 @@ fun TaskListScreen(
                     }
                     TextButton(
                         onClick = {
-                            if (!isActiveListGeneral && trimmedEdit.isNotBlank()) {
-                                onRenameList(activeList.id, trimmedEdit)
+                            if (!isActiveListLocked && trimmedEdit.isNotBlank() && hasEditChanges) {
+                                onUpdateList(activeList.id, trimmedEdit, editListPrivate)
                                 showEditListDialog = false
                                 editListName = ""
                             }
                         },
-                        enabled = !isActiveListGeneral && trimmedEdit.isNotBlank()
+                        enabled = !isActiveListLocked && trimmedEdit.isNotBlank() && hasEditChanges
                     ) { Text("Salvar") }
                 }
             },
@@ -223,17 +287,19 @@ fun TaskListScreen(
             onDismissRequest = { confirmDeleteList = false },
             title = { Text("Excluir lista") },
             text = {
-                Text("Excluir a lista \"${activeList.title}\"?")
+                Text(
+                    if (activeList.privateList) {
+                        "Excluir a lista privada \"${activeList.title}\"? Em seguida, confirme com sua digital ou senha do celular."
+                    } else {
+                        "Excluir a lista \"${activeList.title}\"?"
+                    }
+                )
             },
             confirmButton = {
                 TextButton(
                     onClick = {
                         val targetId = activeList.id
                         confirmDeleteList = false
-                        val fallbackId = lists.firstOrNull { it.id != targetId }?.id ?: ""
-                        if (selectedListId == targetId && fallbackId.isNotEmpty()) {
-                            onSelectList(fallbackId)
-                        }
                         onDeleteList(targetId)
                     }
                 ) {
@@ -471,20 +537,30 @@ fun TaskListScreen(
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(lists, key = { it.id }) { listItem ->
                             val isSelected = selectedListId == listItem.id
-                            val isItemDefaultGeneral = listItem.id == "default_general" ||
+                            val isItemLocked = listItem.id == "default_general" ||
                                     listItem.title.trim().equals("Geral", ignoreCase = true)
                             FilterChip(
                                 selected = isSelected,
                                 onClick = {
                                     if (isSelected) {
                                         editListName = listItem.title
+                                        editListPrivate = listItem.privateList
                                         showEditListDialog = true
                                     } else {
                                         onSelectList(listItem.id)
                                     }
                                 },
                                 label = { Text(listItem.title) },
-                                trailingIcon = if (isSelected && !isItemDefaultGeneral) {
+                                leadingIcon = if (listItem.privateList) {
+                                    {
+                                        Icon(
+                                            Icons.Outlined.Lock,
+                                            contentDescription = "Lista privada",
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                } else null,
+                                trailingIcon = if (isSelected && !isItemLocked) {
                                     {
                                         Icon(
                                             Icons.Outlined.Edit,
@@ -500,7 +576,10 @@ fun TaskListScreen(
                         item {
                             FilterChip(
                                 selected = false,
-                                onClick = { showNewListDialog = true },
+                                onClick = {
+                                    newListPrivate = false
+                                    showNewListDialog = true
+                                },
                                 leadingIcon = {
                                     Icon(
                                         Icons.Filled.Add,
