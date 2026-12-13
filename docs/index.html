@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="system">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CompTasx</title>
+    <link rel="stylesheet" href="css/styles.css">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📋</text></svg>">
+
+    <!-- Firebase Compat SDKs (Works under file:// and http://) -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+</head>
+<body>
+    <div id="app-container">
+
+        <!-- ==================== LOGIN SCREEN ==================== -->
+        <section id="view-login" class="screen-container" style="justify-content: center; min-height: 100vh;">
+            <div style="text-align: center; margin-bottom: 24px;">
+                <h1 class="display-medium" style="color: var(--color-primary); margin-bottom: 8px;">CompTasx</h1>
+                <p class="body-large" style="color: var(--color-on-surface-variant);">Entre com seu usuário e senha</p>
+            </div>
+
+            <div class="card" style="display: flex; flex-direction: column; gap: 16px;">
+                <div class="text-field-group">
+                    <label class="text-field-label" for="login-username">Nome de usuário</label>
+                    <div class="text-field-wrapper has-leading">
+                        <span class="text-field-icon-leading">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                        </span>
+                        <input type="text" id="login-username" placeholder="Ex: maria.silva" autocomplete="username">
+                    </div>
+                </div>
+
+                <div class="text-field-group">
+                    <label class="text-field-label" for="login-password">Senha</label>
+                    <div class="text-field-wrapper has-leading has-trailing" id="login-pw-wrapper">
+                        <span class="text-field-icon-leading">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                        </span>
+                        <input type="password" id="login-password" placeholder="Digite sua senha" autocomplete="current-password">
+                        <button type="button" class="text-field-icon-trailing" id="login-toggle-pw" aria-label="Alternar visibilidade da senha">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                        </button>
+                    </div>
+                    <div class="text-field-support is-error hidden" id="login-error"></div>
+                </div>
+
+                <button type="button" class="btn btn-gradient" id="login-btn-submit" style="margin-top: 8px;">
+                    <span class="btn-label">Entrar</span>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+                </button>
+
+                <button type="button" class="btn btn-surface-variant" id="login-btn-create">
+                    Criar nova conta
+                </button>
+            </div>
+
+            <div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 16px; color: var(--color-on-surface-variant);">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                <span class="body-small">Autenticação e sincronização com Firebase</span>
+            </div>
+        </section>
+
+        <!-- ==================== SIGNUP SCREEN ==================== -->
+        <section id="view-signup" class="screen-container hidden">
+            <div class="top-bar" style="padding-left: 0; padding-right: 0;">
+                <button type="button" class="icon-btn" id="signup-btn-back" aria-label="Voltar">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                </button>
+                <h2 class="top-bar-title">Cadastro</h2>
+                <div style="width: 40px;"></div>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 16px;">
+                <div>
+                    <span class="category-badge" style="background-color: var(--color-primary-container); color: var(--color-on-primary-container); padding: 6px 12px; margin-bottom: 8px;">
+                        NOVO COMEÇO
+                    </span>
+                    <h2 class="headline-medium" style="margin-top: 8px;">Criar Conta</h2>
+                    <p class="body-large" style="color: var(--color-on-surface-variant); margin-top: 4px;">
+                        Escolha seu nome de usuário e senha para acessar suas listas e tarefas.
+                    </p>
+                </div>
+
+                <div class="text-field-group">
+                    <label class="text-field-label" for="signup-username">Nome de usuário</label>
+                    <div class="text-field-wrapper has-leading">
+                        <span class="text-field-icon-leading">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                        </span>
+                        <input type="text" id="signup-username" placeholder="Ex: maria.silva">
+                    </div>
+                    <div class="text-field-support">Mínimo de 3 caracteres (letras, números, ., _ ou -)</div>
+                </div>
+
+                <div class="text-field-group">
+                    <label class="text-field-label" for="signup-password">Senha</label>
+                    <div class="text-field-wrapper has-leading has-trailing">
+                        <span class="text-field-icon-leading">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                        </span>
+                        <input type="password" id="signup-password" placeholder="Mínimo de 6 caracteres">
+                        <button type="button" class="text-field-icon-trailing" id="signup-toggle-pw1" aria-label="Alternar visibilidade da senha">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="text-field-group">
+                    <label class="text-field-label" for="signup-confirm-password">Confirmar senha</label>
+                    <div class="text-field-wrapper has-leading has-trailing" id="signup-pw2-wrapper">
+                        <span class="text-field-icon-leading">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                        </span>
+                        <input type="password" id="signup-confirm-password" placeholder="Repita a senha">
+                        <button type="button" class="text-field-icon-trailing" id="signup-toggle-pw2" aria-label="Alternar visibilidade da senha">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                        </button>
+                    </div>
+                    <div class="text-field-support is-error hidden" id="signup-error"></div>
+                </div>
+
+                <button type="button" class="btn btn-gradient" id="signup-btn-submit">
+                    <span class="btn-label">Criar minha conta</span>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+                </button>
+
+                <div style="display: flex; justify-content: center; align-items: center; gap: 8px;">
+                    <span class="body-medium" style="color: var(--color-on-surface-variant);">Já possui uma conta?</span>
+                    <button type="button" class="btn-text" id="signup-btn-login"><strong>Entrar</strong></button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== TASK LIST SCREEN ==================== -->
+        <section id="view-tasks" class="screen-container hidden">
+            <header class="top-bar" style="padding-left: 0; padding-right: 0;">
+                <h1 class="top-bar-title" style="letter-spacing: 0.8px;">COMPTASX</h1>
+                <div class="avatar avatar-small" id="tasks-avatar-btn" title="Abrir configurações">US</div>
+            </header>
+
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+                <h2 class="headline-medium" id="tasks-greeting">Olá!</h2>
+                <div style="display: flex; align-items: center; gap: 8px; color: var(--color-on-surface-variant);">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                    <span class="body-medium" id="tasks-date-label">Carregando data...</span>
+                </div>
+            </div>
+
+            <!-- Lists Bar -->
+            <div class="chips-row" id="lists-chips-container"></div>
+
+            <!-- Categories Bar -->
+            <div class="chips-row" id="categories-chips-container"></div>
+
+            <!-- Search Field -->
+            <div class="search-field">
+                <span class="search-icon-leading">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                </span>
+                <input type="text" id="tasks-search-input" placeholder="Buscar tarefas..." aria-label="Buscar tarefas">
+                <button type="button" class="search-clear-btn hidden" id="tasks-search-clear" aria-label="Limpar busca">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+
+            <!-- Pending Tasks Section -->
+            <div style="display: flex; flex-direction: column; gap: 12px;">
+                <div class="section-header">
+                    <div class="section-header-left">
+                        <h3 class="title-large">Pendentes</h3>
+                        <span class="count-badge" id="pending-count-badge">0 pendentes</span>
+                    </div>
+                </div>
+                <div id="pending-tasks-list" style="display: flex; flex-direction: column; gap: 12px;"></div>
+            </div>
+
+            <!-- Completed Tasks Section -->
+            <div style="display: flex; flex-direction: column; gap: 12px;">
+                <div class="section-header">
+                    <div class="section-header-left">
+                        <h3 class="title-large">Concluídas</h3>
+                        <span class="count-badge" id="completed-count-badge">0</span>
+                    </div>
+                    <button type="button" class="btn-text" id="toggle-completed-btn" style="display: flex; align-items: center; gap: 6px;">
+                        <span id="toggle-completed-icon" style="display: flex; align-items: center;">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                        </span>
+                        <span id="toggle-completed-text">Ocultar</span>
+                    </button>
+                </div>
+                <div id="completed-tasks-list" style="display: flex; flex-direction: column; gap: 12px;"></div>
+            </div>
+
+            <!-- FAB -->
+            <button type="button" class="fab" id="fab-new-task" title="Nova tarefa" aria-label="Nova tarefa">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            </button>
+        </section>
+
+        <!-- ==================== TASK DETAIL SCREEN ==================== -->
+        <section id="view-detail" class="screen-container hidden">
+            <div class="top-bar" style="padding-left: 0; padding-right: 0;">
+                <button type="button" class="icon-btn" id="detail-btn-back" aria-label="Voltar">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                </button>
+                <h2 class="top-bar-title">Detalhes</h2>
+                <div style="width: 40px;"></div>
+            </div>
+
+            <div style="display: flex; align-items: center; justify-content: space-between;">
+                <span id="detail-status-badge" class="category-badge" style="background-color: var(--color-tertiary-container); color: var(--color-on-tertiary-container); padding: 6px 12px;">
+                    ● EM ANDAMENTO
+                </span>
+                <div style="display: flex; gap: 8px;">
+                    <button type="button" class="icon-btn" id="detail-btn-edit-top" title="Editar tarefa" aria-label="Editar tarefa">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+                    </button>
+                    <button type="button" class="icon-btn" id="detail-btn-delete" title="Excluir tarefa" aria-label="Excluir tarefa" style="color: var(--color-error);">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="card" style="display: flex; flex-direction: column; gap: 16px;">
+                <div style="display: flex; align-items: flex-start; gap: 12px;">
+                    <input type="checkbox" id="detail-checkbox" class="custom-checkbox" aria-label="Marcar tarefa como concluída">
+                    <h2 class="headline-medium" id="detail-title" style="word-break: break-word;">Título da Tarefa</h2>
+                </div>
+
+                <div id="detail-category-badge-container"></div>
+
+                <div style="background-color: var(--color-surface-variant); padding: 12px; border-radius: var(--radius-m); display: flex; align-items: center; gap: 12px;">
+                    <div style="width: 40px; height: 40px; border-radius: 10px; background-color: rgba(54,38,206,0.15); color: var(--color-primary); display: flex; align-items: center; justify-content: center;">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                    </div>
+                    <div>
+                        <div class="label-medium" style="color: var(--color-on-surface-variant);">PRAZO FINAL</div>
+                        <div class="body-large" id="detail-due-label" style="font-weight: 700;">Hoje</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="label-medium" style="color: var(--color-on-surface-variant); margin-top: 8px;">DESCRIÇÃO</div>
+            <div class="card">
+                <p class="body-large" id="detail-description" style="white-space: pre-wrap;">Sem descrição.</p>
+            </div>
+
+            <div class="card" style="display: flex; flex-direction: column; gap: 12px;">
+                <div style="display: flex; align-items: center; justify-content: space-between;">
+                    <span class="label-medium" style="color: var(--color-on-surface-variant);">HISTÓRICO DA TAREFA</span>
+                    <span style="color: var(--color-on-surface-variant);">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 4v6h6"></path><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+                    </span>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span style="width: 8px; height: 8px; border-radius: 50%; background-color: var(--color-primary);"></span>
+                        <span class="body-medium">Criada em</span>
+                    </div>
+                    <span class="body-medium" id="detail-created-at" style="color: var(--color-on-surface-variant);">—</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span style="width: 8px; height: 8px; border-radius: 50%; background-color: var(--color-tertiary);"></span>
+                        <span class="body-medium">Última edição</span>
+                    </div>
+                    <span class="body-medium" id="detail-updated-at" style="color: var(--color-on-surface-variant);">—</span>
+                </div>
+            </div>
+
+            <!-- Bottom Action Bar -->
+            <div style="position: fixed; bottom: 0; left: 0; width: 100%; display: flex; justify-content: center; background-color: var(--color-surface); box-shadow: 0 -4px 12px rgba(0,0,0,0.08); z-index: 15;">
+                <div style="width: 100%; max-width: 640px; padding: 16px; display: flex; gap: 12px;">
+                    <button type="button" class="btn btn-outlined" id="detail-btn-edit" style="flex: 1; gap: 8px;">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+                        <span>Editar</span>
+                    </button>
+                    <button type="button" class="btn btn-gradient" id="detail-btn-toggle" style="flex: 1.6; gap: 8px;">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+                        <span>Concluir tarefa</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== NEW / EDIT TASK SCREEN ==================== -->
+        <section id="view-new" class="screen-container hidden">
+            <div class="top-bar" style="padding-left: 0; padding-right: 0;">
+                <button type="button" class="icon-btn" id="new-btn-back" aria-label="Voltar">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                </button>
+                <h2 class="top-bar-title" id="new-screen-title">Nova Tarefa</h2>
+                <div style="width: 40px;"></div>
+            </div>
+
+            <div>
+                <h2 class="headline-medium" id="new-header-title">Criar Nova Tarefa</h2>
+                <p class="body-large" style="color: var(--color-on-surface-variant); margin-top: 4px;">
+                    Organize seu dia definindo prazos, listas e categorias com clareza.
+                </p>
+            </div>
+
+            <!-- List Selector -->
+            <div class="text-field-group">
+                <label class="text-field-label">Lista</label>
+                <div class="chips-row" id="new-lists-chips"></div>
+            </div>
+
+            <!-- Title Input -->
+            <div class="text-field-group">
+                <label class="text-field-label" for="new-title">Título da Tarefa *</label>
+                <div class="text-field-wrapper has-leading" id="new-title-wrapper">
+                    <span class="text-field-icon-leading">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                    </span>
+                    <input type="text" id="new-title" maxlength="80" placeholder="Ex: Reunião de alinhamento">
+                </div>
+                <div style="display: flex; justify-content: space-between;" class="text-field-support">
+                    <span id="new-title-error" class="is-error hidden">Informe um título</span>
+                    <span id="new-title-counter" style="margin-left: auto;">0/80</span>
+                </div>
+            </div>
+
+            <!-- Category Selector -->
+            <div class="text-field-group">
+                <label class="text-field-label">Categoria</label>
+                <div class="chips-row" id="new-categories-chips"></div>
+            </div>
+
+            <!-- Date & Time Pickers (Rebuilt from scratch with 100% clickable area & pointer-events fix) -->
+            <div style="display: flex; gap: 12px;">
+                <div class="card picker-card-wrapper" id="picker-date-btn" style="flex: 1; padding: 12px; position: relative; cursor: pointer;">
+                    <div style="display: flex; align-items: center; gap: 12px; pointer-events: none;">
+                        <span style="color: var(--color-primary); display: flex; align-items: center;">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                        </span>
+                        <div>
+                            <div class="body-small" style="color: var(--color-on-surface-variant);">Prazo</div>
+                            <div class="body-medium" id="picker-date-val" style="font-weight: 700;">Hoje</div>
+                        </div>
+                    </div>
+                    <input type="date" id="native-date-picker" aria-label="Selecionar prazo" style="position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; z-index: 10;">
+                </div>
+
+                <div class="card picker-card-wrapper" id="picker-time-btn" style="flex: 1; padding: 12px; position: relative; cursor: pointer;">
+                    <div style="display: flex; align-items: center; gap: 12px; pointer-events: none;">
+                        <span style="color: var(--color-primary); display: flex; align-items: center;">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                        </span>
+                        <div>
+                            <div class="body-small" style="color: var(--color-on-surface-variant);">Hora</div>
+                            <div class="body-medium" id="picker-time-val" style="font-weight: 700;">Definir</div>
+                        </div>
+                    </div>
+                    <input type="time" id="native-time-picker" aria-label="Selecionar hora" style="position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; z-index: 10;">
+                </div>
+            </div>
+
+            <!-- Description Input -->
+            <div class="text-field-group">
+                <label class="text-field-label" for="new-description">Descrição e Notas (opcional)</label>
+                <div class="text-field-wrapper">
+                    <textarea id="new-description" rows="4" placeholder="Detalhes da tarefa"></textarea>
+                </div>
+            </div>
+
+            <!-- Bottom Action Bar -->
+            <div style="position: fixed; bottom: 0; left: 0; width: 100%; display: flex; justify-content: center; background-color: var(--color-background); border-top: 1px solid var(--color-surface-variant); z-index: 15;">
+                <div style="width: 100%; max-width: 640px; padding: 16px; display: flex; gap: 12px;">
+                    <button type="button" class="btn btn-surface-variant" id="new-btn-cancel" style="flex: 1;">Cancelar</button>
+                    <button type="button" class="btn btn-gradient" id="new-btn-save" style="flex: 1.5;">Salvar Tarefa</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== SETTINGS SCREEN ==================== -->
+        <section id="view-settings" class="screen-container hidden">
+            <div class="top-bar" style="padding-left: 0; padding-right: 0;">
+                <button type="button" class="icon-btn" id="settings-btn-back" aria-label="Voltar">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                </button>
+                <h2 class="top-bar-title">Configurações</h2>
+                <div style="width: 40px;"></div>
+            </div>
+
+            <!-- User Profile Card -->
+            <div class="card" style="display: flex; align-items: center; gap: 16px;">
+                <div class="avatar avatar-large" id="settings-avatar">US</div>
+                <div>
+                    <h3 class="title-large" id="settings-username">Usuário</h3>
+                    <p class="body-medium" id="settings-handle" style="color: var(--color-on-surface-variant);">@usuario</p>
+                </div>
+            </div>
+
+            <!-- Theme & Appearance -->
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+                <div style="display: flex; align-items: center; gap: 6px; color: var(--color-on-surface-variant);">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"></circle><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"></circle><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"></circle><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"></circle><path d="M12 2C6.49 2 2 6.49 2 12s4.49 10 10 10c1.38 0 2.5-1.12 2.5-2.5 0-.61-.23-1.21-.64-1.67-.38-.43-.6-.98-.6-1.57 0-1.24 1.01-2.25 2.25-2.25H17c2.76 0 5-2.24 5-5 0-4.42-4.03-8-10-8z"></path></svg>
+                    <span class="label-medium">APARÊNCIA & TEMA</span>
+                </div>
+
+                <div class="card" style="display: flex; flex-direction: column; gap: 16px;">
+                    <div class="theme-selector">
+                        <button type="button" class="theme-option" data-mode="LIGHT">
+                            <span style="display: flex; align-items: center;">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+                            </span>
+                            <span>Claro</span>
+                        </button>
+                        <button type="button" class="theme-option" data-mode="DARK">
+                            <span style="display: flex; align-items: center;">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+                            </span>
+                            <span>Escuro</span>
+                        </button>
+                        <button type="button" class="theme-option active" data-mode="SYSTEM">
+                            <span style="display: flex; align-items: center;">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M12 2a10 10 0 0 0 0 20z" fill="currentColor"></path></svg>
+                            </span>
+                            <span>Sistema</span>
+                        </button>
+                    </div>
+
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <div>
+                            <div style="font-weight: 600;">Idioma</div>
+                            <div class="body-small" style="color: var(--color-on-surface-variant);">Idioma da interface e formatos</div>
+                        </div>
+                        <span class="category-badge" style="background-color: var(--color-surface-variant); color: var(--color-on-surface); padding: 8px 12px;">
+                            Português (Brasil)
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Logout Button -->
+            <button type="button" class="btn btn-error-container" id="settings-btn-logout" style="gap: 8px;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+                <span>Sair da conta</span>
+            </button>
+
+            <!-- Delete Account Button -->
+            <button type="button" class="btn btn-outlined" id="settings-btn-delete-account" style="color: var(--color-error); border-color: var(--color-error); gap: 8px;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
+                <span>Excluir conta</span>
+            </button>
+
+            <div style="text-align: center; margin-top: 16px;">
+                <div class="label-medium">CompTasx v1.0.0</div>
+                <div class="body-small" style="color: var(--color-on-surface-variant);">Feito para um dia a dia produtivo</div>
+            </div>
+        </section>
+
+        <!-- ==================== MODALS & DIALOGS ==================== -->
+
+        <!-- Modal: New List -->
+        <div id="modal-new-list" class="modal-overlay hidden">
+            <div class="modal-card">
+                <h3 class="title-large">Nova Lista</h3>
+                <div class="text-field-group">
+                    <div class="text-field-wrapper">
+                        <input type="text" id="modal-new-list-name" placeholder="Ex: Faculdade" aria-label="Nome da nova lista">
+                    </div>
+                </div>
+                <label class="switch-label">
+                    <span style="display: flex; align-items: center; gap: 8px;">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                        <span>
+                            <span style="font-weight: 600; display: block;">Lista privada</span>
+                            <span class="body-small" style="color: var(--color-on-surface-variant); display: block;">Pede digital ou senha para abrir</span>
+                        </span>
+                    </span>
+                    <input type="checkbox" id="modal-new-list-private" class="switch-input">
+                </label>
+                <div class="modal-actions">
+                    <button type="button" class="btn-text" id="modal-new-list-cancel">Cancelar</button>
+                    <button type="button" class="btn-text" id="modal-new-list-confirm" style="font-weight: 700;">Criar</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal: Edit List -->
+        <div id="modal-edit-list" class="modal-overlay hidden">
+            <div class="modal-card">
+                <h3 class="title-large">Editar Lista</h3>
+                <div class="text-field-group">
+                    <div class="text-field-wrapper">
+                        <input type="text" id="modal-edit-list-name" placeholder="Nome da lista">
+                    </div>
+                </div>
+                <label class="switch-label">
+                    <span style="display: flex; align-items: center; gap: 8px;">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                        <span>
+                            <span style="font-weight: 600; display: block;">Lista privada</span>
+                            <span class="body-small" style="color: var(--color-on-surface-variant); display: block;" id="modal-edit-list-subtext">Pede digital ou senha para abrir</span>
+                        </span>
+                    </span>
+                    <input type="checkbox" id="modal-edit-list-private" class="switch-input">
+                </label>
+                <div class="modal-actions" style="justify-content: space-between; width: 100%;">
+                    <button type="button" class="btn-text btn-text-danger" id="modal-edit-list-delete">Excluir</button>
+                    <div style="display: flex; gap: 8px;">
+                        <button type="button" class="btn-text" id="modal-edit-list-cancel">Cancelar</button>
+                        <button type="button" class="btn-text" id="modal-edit-list-save" style="font-weight: 700;">Salvar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal: New Category -->
+        <div id="modal-new-category" class="modal-overlay hidden">
+            <div class="modal-card">
+                <h3 class="title-large">Nova Categoria</h3>
+                <div class="text-field-group">
+                    <div class="text-field-wrapper">
+                        <input type="text" id="modal-new-cat-name" placeholder="Ex: Projetos">
+                    </div>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn-text" id="modal-new-cat-cancel">Cancelar</button>
+                    <button type="button" class="btn-text" id="modal-new-cat-confirm" style="font-weight: 700;">Criar</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal: Edit Category -->
+        <div id="modal-edit-category" class="modal-overlay hidden">
+            <div class="modal-card">
+                <h3 class="title-large">Editar Categoria</h3>
+                <div class="text-field-group">
+                    <div class="text-field-wrapper">
+                        <input type="text" id="modal-edit-cat-name" placeholder="Nome da categoria">
+                    </div>
+                </div>
+                <div class="modal-actions" style="justify-content: space-between; width: 100%;">
+                    <button type="button" class="btn-text btn-text-danger" id="modal-edit-cat-delete">Excluir</button>
+                    <div style="display: flex; gap: 8px;">
+                        <button type="button" class="btn-text" id="modal-edit-cat-cancel">Cancelar</button>
+                        <button type="button" class="btn-text" id="modal-edit-cat-save" style="font-weight: 700;">Salvar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal: Confirm Delete -->
+        <div id="modal-confirm-delete" class="modal-overlay hidden">
+            <div class="modal-card">
+                <h3 class="title-large" id="modal-confirm-delete-title">Excluir item</h3>
+                <p class="body-large" id="modal-confirm-delete-msg">Tem certeza?</p>
+                <div class="modal-actions">
+                    <button type="button" class="btn-text" id="modal-confirm-delete-cancel">Cancelar</button>
+                    <button type="button" class="btn-text btn-text-danger" id="modal-confirm-delete-ok" style="font-weight: 700;">Excluir</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal: Private Access Security Prompt -->
+        <div id="private-access-modal" class="modal-overlay hidden">
+            <div class="modal-card">
+                <h3 class="title-large" id="private-access-title">Lista privada</h3>
+                <p class="body-medium" id="private-access-subtitle" style="color: var(--color-on-surface-variant);">
+                    Confirme sua identidade para abrir esta lista
+                </p>
+                <div class="text-field-group">
+                    <div class="text-field-wrapper has-leading has-trailing">
+                        <span class="text-field-icon-leading">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                        </span>
+                        <input type="password" id="private-access-password" placeholder="Digite sua senha de acesso">
+                        <button type="button" class="text-field-icon-trailing" id="private-access-toggle-pw" aria-label="Alternar visibilidade da senha">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                        </button>
+                    </div>
+                    <div class="text-field-support is-error hidden" id="private-access-error"></div>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn-text" id="private-access-cancel-btn">Cancelar</button>
+                    <button type="button" class="btn-text" id="private-access-confirm-btn" style="font-weight: 700;">Confirmar</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal: Delete Account Confirmation -->
+        <div id="modal-delete-account" class="modal-overlay hidden">
+            <div class="modal-card">
+                <h3 class="title-large">Confirmar exclusão da conta</h3>
+                <p class="body-medium" style="color: var(--color-on-surface-variant);">
+                    Digite sua senha para excluir permanentemente sua conta e todos os seus dados.
+                </p>
+                <div class="text-field-group">
+                    <div class="text-field-wrapper has-leading has-trailing">
+                        <span class="text-field-icon-leading">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                        </span>
+                        <input type="password" id="delete-account-password" placeholder="Digite sua senha">
+                        <button type="button" class="text-field-icon-trailing" id="delete-account-toggle-pw" aria-label="Alternar visibilidade da senha">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                        </button>
+                    </div>
+                    <div class="text-field-support is-error hidden" id="delete-account-error"></div>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn-text" id="delete-account-cancel-btn">Cancelar</button>
+                    <button type="button" class="btn-text btn-text-danger" id="delete-account-confirm-btn" style="font-weight: 700;">Excluir</button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Application Core Scripts -->
+    <script src="js/firebase-config.js"></script>
+    <script src="js/models.js"></script>
+    <script src="js/auth-repository.js"></script>
+    <script src="js/todo-repository.js"></script>
+    <script src="js/private-access.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
