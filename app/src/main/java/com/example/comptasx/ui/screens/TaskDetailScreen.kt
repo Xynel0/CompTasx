@@ -58,7 +58,7 @@ fun TaskDetailScreen(
     onBack: () -> Unit,
     onToggle: () -> Unit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: (onFinished: () -> Unit) -> Unit
 ) {
     var isDeleting by remember { mutableStateOf(false) }
     val cardColors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -77,6 +77,7 @@ fun TaskDetailScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     OutlinedButton(
+                        enabled = !isDeleting,
                         onClick = onEdit,
                         shape = cardShape,
                         modifier = Modifier.weight(1f).heightIn(min = 56.dp)
@@ -87,6 +88,7 @@ fun TaskDetailScreen(
                     }
                     GradientButton(
                         text = if (task.done) "Reabrir tarefa" else "Concluir tarefa",
+                        enabled = !isDeleting,
                         onClick = onToggle,
                         icon = Icons.Outlined.CheckCircle,
                         modifier = Modifier.weight(1.6f)
@@ -120,12 +122,14 @@ fun TaskDetailScreen(
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, contentDescription = "Editar tarefa") }
+                IconButton(enabled = !isDeleting, onClick = onEdit) {
+                    Icon(Icons.Outlined.Edit, contentDescription = "Editar tarefa")
+                }
                 IconButton(
                     enabled = !isDeleting,
                     onClick = {
                         isDeleting = true
-                        onDelete()
+                        onDelete { isDeleting = false }
                     }
                 ) {
                     Icon(Icons.Outlined.DeleteOutline, contentDescription = "Excluir tarefa", tint = MaterialTheme.colorScheme.error)
@@ -135,7 +139,7 @@ fun TaskDetailScreen(
             Card(shape = cardShape, colors = cardColors, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Row(verticalAlignment = Alignment.Top) {
-                        Checkbox(checked = task.done, onCheckedChange = { onToggle() })
+                        Checkbox(checked = task.done, enabled = !isDeleting, onCheckedChange = { onToggle() })
                         Text(
                             task.title,
                             style = MaterialTheme.typography.headlineSmall,

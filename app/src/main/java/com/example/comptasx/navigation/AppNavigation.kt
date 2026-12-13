@@ -1,6 +1,10 @@
 package com.example.comptasx.navigation
 
 import android.widget.Toast
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -152,7 +156,13 @@ fun AppNavigation(
         }
     }
 
-    NavHost(navController = nav, startDestination = "login") {
+    NavHost(
+        navController = nav,
+        startDestination = "login",
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
         composable("login") {
             LoginScreen(
                 authRepository = authRepository,
@@ -281,16 +291,14 @@ fun AppNavigation(
             }
             val task = tasks.firstOrNull { it.id == taskId }
             if (task == null) {
-                LaunchedEffect(taskId, tasks) {
-                    if (tasks.isNotEmpty() && tasks.none { it.id == taskId }) {
-                        nav.popBackStack()
-                    }
+                LaunchedEffect(taskId) {
+                    nav.popBackStack("tasks", inclusive = false)
                 }
                 return@composable
             }
             TaskDetailScreen(
                 task = task,
-                onBack = { nav.popBackStack() },
+                onBack = { nav.popBackStack("tasks", inclusive = false) },
                 onToggle = {
                     val targetListId = task.listId.ifBlank { selectedListId }
                     if (uid.isNotBlank() && targetListId.isNotBlank()) {
@@ -301,13 +309,18 @@ fun AppNavigation(
                     editingTask = task
                     nav.navigate("new")
                 },
-                onDelete = {
+                onDelete = { onFinished ->
                     val targetListId = task.listId.ifBlank { selectedListId }
-                    if (uid.isNotBlank() && targetListId.isNotBlank()) {
-                        scope.launch {
-                            todoRepository.deleteTask(uid, targetListId, task.id).onSuccess {
-                                nav.popBackStack()
-                            }
+                    if (uid.isBlank() || targetListId.isBlank()) {
+                        onFinished()
+                        return@TaskDetailScreen
+                    }
+                    scope.launch {
+                        val res = todoRepository.deleteTask(uid, targetListId, task.id)
+                        res.onSuccess {
+                            nav.popBackStack("tasks", inclusive = false)
+                        }.onFailure {
+                            onFinished()
                         }
                     }
                 }
